@@ -41,7 +41,7 @@ Antes de cada ejecución, consultar el estado de los servicios, memoria y `/api/
 
 ## Fase 2 · Comparación de runtimes y modelos
 
-**Siguiente incremento:** verificar el entorno de compilación y permisos de GPU disponibles, fijar una revisión de llama.cpp compatible con Gemma 4 y preparar la comparación aislada. Tomar como referencia la campaña repetida de fase 1.
+**Avance 2026-12-21:** binarios aislados de llama.cpp build 13548 del mismo commit, Vulkan y ROCm activos en Radeon 890M y microbenchmark Llama 3 completado en ambos. El propietario autorizó y aplicó los permisos GPU para el usuario de pruebas. Los GGUF combinados de Gemma de Ollama incluyen tensores multimodales que el cargador upstream no acepta directamente. Siguiente incremento, preparar copia de texto compatible, verificar identidad de los pesos de texto y comparar con la campaña repetida de fase 1. Ver [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md) y [PROGRESS.md](PROGRESS.md).
 
 Ramas sugeridas `feat/llama-cpp-benchmarks` y `experiment/model-evaluation`. Evaluar cuatro combinaciones con el mismo GGUF cuando sea técnicamente posible.
 

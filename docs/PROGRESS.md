@@ -1,5 +1,42 @@
 # AI Lab · Registro de progreso
 
+## 2026-12-21 (UTC) · Fase 2, validación inicial de llama.cpp
+
+**Estado:** binarios Vulkan y ROCm de la misma revisión preparados y ejecutados en Radeon 890M. Control común Llama 3 con microbenchmark satisfactorio en ambos. La carga directa de los tres Gemma combinados de Ollama falla en llama.cpp por los tensores multimodales adicionales. Siguiente incremento, preparar una copia de texto compatible y verificar igualdad de los tensores de texto, conservando los originales.
+
+- Confirmadas las fusiones de las PR #4 y #5 en `origin/main`, commit `f002193af738a0030701bd07489cb74774e3cf90`. Worktree independiente `/tmp/ai-lab-llama-cpp-benchmarks` en rama `feat/llama-cpp-benchmarks`. Checkout activo del servicio conservado.
+- CMake 3.28.3 y GCC/G++ 13.3 disponibles. No se detectaron headers Vulkan ni compilador glsl/shaderc ni un SDK ROCm de sistema. Se encontraron artefactos precompilados del **mismo commit upstream llama.cpp `18e1bd7e513971330432b4d0f5b217cf5237dbc1` (build 13548)**. El binario Vulkan procede de [upstream b13548](https://github.com/ggml-org/llama.cpp/releases/tag/b13548), compilado con GNU 11.4.0, y el ROCm `gfx1150` del proyecto [Lemonade b1413](https://github.com/lemonade-sdk/llamacpp-rocm/releases/tag/b1413), compilado con Clang 24.0.0 y runtime ROCm incluido. Esta alternativa evita instalar SDKs o alterar drivers. Descarga y SHA-256 verificados (30 MB y ~726 MB comprimidos respectivamente). Instrucciones y hashes en [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md). Binarios separados en `/tmp/ai-lab-llama-runtime-18e1bd7`.
+- El propietario autorizó agregar `jordi` a `render` y `video`. `sudo -n` requirió contraseña, por lo que el propietario ejecutó `sudo usermod -aG render,video jordi` en su terminal y confirmó la ejecución. Verificados ambos grupos vía `id jordi`. La sesión existente usa `sg render -c '...'` para obtener acceso efectivo de lectura/escritura a `/dev/dri/renderD128` y `/dev/kfd`. La enumeración con estos permisos pasó en los dos runtimes. Vulkan `Vulkan0` Radeon 890M RADV GFX1150, UMA, fp16, int dot, `KHR_coopmat`, 28348 MiB de presupuesto; ROCm `ROCm0` Radeon 890M gfx1150, 24576 MiB, wave size 32. Antes del cambio ambos devolvían cero dispositivos. Datos de grupos y pruebas sin reiniciar servicios ni cambiar drivers, BIOS, kernel o unidades systemd.
+- Nuevo [wrapper llama_bench.py](../benchmarks/llama_bench.py) con resolución del GGUF local, selección GPU explícita, comprobación de memoria y residencia, bloqueo compartido con el benchmark Ollama, watchdog que termina únicamente el proceso de prueba, y conservación de métricas, muestras y logs. Se usa el GGUF directamente desde el almacenamiento de Ollama, en lectura, sin duplicar ni descargar modelos.
+
+### Compatibilidad de los GGUF Gemma
+
+Los tres manifiestos hacen referencia a una única capa de modelo GGUF. Se comprobaron los nombres de tensores leyendo únicamente la cabecera GGUF v3 y la tabla de descriptores, sin modificar los pesos. Los cargadores de llama.cpp rechazan la discrepancia entre el total de tensores del archivo y los que ha obtenido su cargador de texto.
+
+| Modelo | SHA-256 capa GGUF del manifiesto | Total / consumidos | Adicionales por prefijo |
+|---|---|---|---|
+| E2B | `4e30e2665218745ef463f722c0bf86be0cab6ee676320f1cfadf91e989107448` | 2012 / 601 | `a.` 749, `v.` 658, `mm.` 4 |
+| E4B | `4c27e0f5b5adf02ac956c7322bd2ee7636fe3f45a8512c9aba5385242cb6e09a` | 2131 / 720 | `a.` 749, `v.` 658, `mm.` 4 |
+| 26B | `7121486771cbfe218851513210c40b35dbdee93ab1ef43fe36283c883980f0df` | 1014 / 658 | `v.` 355, `mm.` 1 |
+
+El número exacto de tensores adicionales de audio, visión y proyección coincide con la diferencia observada en cada error `done_getting_tensors: wrong number of tensors`. Se registraron los tres intentos fallidos en [E2B](../benchmarks/baselines/2026-12-21-llama-e2b-vulkan/metadata.json), [E4B](../benchmarks/baselines/2026-12-21-llama-e4b-vulkan/metadata.json) y [26B](../benchmarks/baselines/2026-12-21-llama-26b-vulkan/metadata.json). El fallo es del cargador/artefacto, antes del cálculo de inferencia. Se ensayó Vulkan y no se repitió la misma carga incompatible en ROCm (mismo commit del cargador).
+
+### Comparación inicial de GPU mediante Llama 3
+
+Como control común, `llama3:latest` 8B Q4_0, GGUF de capa `sha256:6a0746a1ec1aef3e7ec53868f220ff6e389f6f8ef87a01d77c96807de94ca2aa` (4.653.375.488 bytes según llama-bench en ambos). Se solicitó offload 99 capas y se observó 100% de ocupación GPU. Ajustes idénticos: batch/ubatch 512, 12 hilos CPU, KV f16, mmap, flash attention deshabilitada, una repetición medida tras warmup interno. Test `pp512`, `tg128` y `pg512,128` sintéticos (sin plantilla de chat). La tabla compara exclusivamente las dos implementaciones de llama-bench con los mismos pesos y commit, no la tasa HTTP de Gemma medida en fase 1.
+
+| Backend | pp512 (tok/s) | tg128 (tok/s) | pg512,128 (tok/s) | Pico VRAM (GiB) | CPU / GPU máximas °C |
+|---|---:|---:|---:|---:|---|
+| Vulkan RADV | 443,15 | 9,19 | 41,35 | 4,60 | 66,13 / 68 |
+| ROCm gfx1150 | 431,21 | 9,09 | 40,55 | 4,84 | 70,13 / 70 |
+
+Ambas pruebas completaron en aproximadamente 36 s con una repetición. Vulkan fue ~2,8% superior en prefill y ~1,1% en generación para este microbenchmark puntual. El tamaño muestral y la diferencia entre toolchains impiden seleccionar backend ganador. [Datos Vulkan](../benchmarks/baselines/2026-12-21-llama3-vulkan-retry/bench.json) y [datos ROCm](../benchmarks/baselines/2026-12-21-llama3-rocm/bench.json). La primera ejecución Vulkan con Llama 3 fue abortada por incremento de 267,05 MiB de swap durante carga, antes de inferencia (VRAM ~193 MiB, GPU ocupación 0%). Se conserva [el intento abortado](../benchmarks/baselines/2026-12-21-llama3-vulkan/metadata.json). La repetición posterior a ROCm completó sin superar el mismo umbral de 256 MiB por petición, con máximos de incremento de 59,1 MiB (ROCm) y 20,7 MiB (Vulkan). No se aumentaron límites ni se limpió el swap.
+
+### Estado final y siguiente incremento
+
+- RAM disponible 5,8 GiB y swap residual 858 MiB tras extracción de paquetes y pruebas (198 MiB inicialmente). Todos los modelos de prueba se ejecutaron secuencialmente y `/api/ps` vacío. Ollama, backend y Docker siguen activos. Sensor DIMM 55,5 °C al terminar, por encima de su umbral anunciado de 55 °C (alarma HIGH). Se suspendieron pruebas adicionales para recuperar condiciones térmicas. En la comprobación final DIMM volvió a 45,2 °C, swap 857 MiB, OpenWebUI healthy, Qdrant activo y los cuatro endpoints HTTP 200. Los PID 1353, 2166 y 1352 de Ollama, backend y Docker permanecen iguales. Los diez tests existentes del ejecutor Ollama pasaron. No se modificaron servicios ni se borraron datos.
+- Preparar un GGUF derivado de texto a partir del E2B existente en un directorio de experimentos. Revisar herramientas de GGUF y confirmar equivalencia byte a byte de cada tensor de texto, manteniendo el blob Ollama original. Si funciona, extender a E4B y 26B dentro del presupuesto de memoria y documentar las huellas de los artefactos derivados. Comparar primero microbenchmarks puros y posteriormente HTTP con `llama-server` aislado usando el corpus, los límites y semánticas de métricas de fase 1. Para las campañas sostenidas incorporar muestreo DIMM, que no estaba en el watchdog original. La elección de backend sigue pendiente de pruebas comparables con Gemma y repeticiones.
+
 ## 2026-12-21 (UTC) · Campaña repetida y cierre de la referencia Ollama/ROCm
 
 **Estado:** completada la referencia reproducible de fase 1 en los tres Gemma instalados. Siguiente fase, comparación de runtimes en un entorno aislado con los mismos pesos y condiciones. La calidad exploratoria y las limitaciones de caché se conservarán como parte de la interpretación.
