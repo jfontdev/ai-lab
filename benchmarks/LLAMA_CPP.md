@@ -53,4 +53,30 @@ Las opciones fijas son 12 hilos CPU, 512 batch/ubatch, offload solicitado de 99 
 
 ## Compatibilidad de Gemma 4
 
-Los GGUF de Gemma instalados en Ollama incluyen los tensores de proyección/visión/audio dentro del mismo archivo. La revisión de llama.cpp comprobada carga los tensores de texto, pero rechaza el número total del GGUF combinado. Consultar [PROGRESS.md](../docs/PROGRESS.md) para el detalle de los tres fallos y los resultados de control. El próximo experimento debe preparar una copia de texto compatible a partir de esos pesos, conservando el original y verificando las huellas individuales de los tensores de texto. Una copia derivada sin cuantizar de nuevo posibilita la comparación de texto con los pesos originales, previa verificación de compatibilidad y del tokenizer/plantilla.
+Los GGUF de Gemma instalados en Ollama incluyen los tensores de proyección/visión/audio dentro del mismo archivo. La revisión de llama.cpp comprobada carga los tensores de texto, pero rechaza el número total del GGUF combinado. El extractor `derive_gemma_text.py` utiliza las herramientas GGUF oficiales de la revisión fijada para generar una copia con los tensores de texto originales, conservando los metadatos completos y verificando tipo, dimensión, tamaño y SHA-256 de cada tensor. Verifica también el SHA-256 del archivo original frente al manifiesto de Ollama. Los originales se abren en lectura y la copia se guarda fuera del almacén de modelos.
+
+Preparar las herramientas en una carpeta aislada. El archivo fuente descargado en la primera validación tenía SHA-256 `9be05b083310ced880e79c4da748f472eb82b8d22a8066b97cc9c0e3ddb42e30`.
+
+```bash
+tools_dir=/tmp/ai-lab-gguf-tools-18e1bd7
+revision=18e1bd7e513971330432b4d0f5b217cf5237dbc1
+mkdir -p "$tools_dir/src"
+curl -fL "https://github.com/ggml-org/llama.cpp/archive/$revision.tar.gz" -o "$tools_dir/source.tar.gz"
+printf '%s\n' "9be05b083310ced880e79c4da748f472eb82b8d22a8066b97cc9c0e3ddb42e30  $tools_dir/source.tar.gz" | sha256sum -c -
+tar -xzf "$tools_dir/source.tar.gz" -C "$tools_dir/src" "llama.cpp-$revision/gguf-py"
+python3 -m venv "$tools_dir/venv"
+"$tools_dir/venv/bin/python" -m pip install --only-binary=:all: numpy==2.2.6 PyYAML==6.0.2
+```
+
+Desde la raíz del repositorio, comprobar los tests y preparar una copia en una ruta nueva:
+
+```bash
+export PYTHONPATH="$tools_dir/src/llama.cpp-$revision/gguf-py"
+"$tools_dir/venv/bin/python" -m unittest discover -s benchmarks -v
+"$tools_dir/venv/bin/python" benchmarks/derive_gemma_text.py \
+  --model gemma4:e2b --output /tmp/ai-lab-llama-runtime-18e1bd7/derived/e2b
+```
+
+Si se detuvo durante la verificación y se conserva la copia parcial completa, repetir con `--resume` tras comprobar el estado del equipo. Los informes anteriores se preservan. Únicamente se publica el GGUF definitivo cuando todas las comprobaciones pasan. Añadir `--derived-manifest /tmp/ai-lab-llama-runtime-18e1bd7/derived/e2b/verification.json` al comando de `llama_bench.py` para ensayar sus pesos verificados.
+
+El selector de `llama_bench.py` admite tags explícitos de modelos instalados (`modelo:tag` o `namespace/modelo:tag`) del registro Ollama local y exige un único GGUF válido. Este mecanismo y las métricas de los benchmarks son reutilizables para otros modelos compatibles. El extractor de tensores multimodales es específico de los tres Gemma auditados y otros formatos necesitan una revisión de compatibilidad individual. El watchdog utiliza también el máximo de temperatura anunciado por el sensor DIMM si está disponible. Conservar los intervalos de enfriamiento entre backends cuando la temperatura acumulada se acerque al umbral.

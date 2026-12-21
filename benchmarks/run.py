@@ -98,6 +98,8 @@ class Host:
                          if (p / "mem_info_vram_total").is_file()), None)
         self.gpu_sensor = sensor_path("amdgpu")
         self.cpu_sensor = sensor_path("k10temp")
+        self.dimm_sensors = [path.parent for path in Path("/sys/class/hwmon").glob("hwmon*/name")
+                             if read_text(path) == "spd5118"]
 
     def sample(self):
         mem = {}
@@ -127,6 +129,11 @@ class Host:
             sample["gpu_clock_mhz"] = number(self.gpu_sensor / "freq1_input", 1000000)
         if self.cpu_sensor:
             sample["cpu_temp_c"] = number(self.cpu_sensor / "temp1_input", 1000)
+        if self.dimm_sensors:
+            readings = [number(path / "temp1_input", 1000) for path in self.dimm_sensors]
+            limits = [number(path / "temp1_max", 1000) for path in self.dimm_sensors]
+            sample["dimm_temp_c"] = max((value for value in readings if value is not None), default=None)
+            sample["dimm_temp_limit_c"] = min((value for value in limits if value is not None and value > 0), default=None)
         return sample
 
     def metadata(self):
@@ -212,6 +219,9 @@ def safety_reason(sample, initial, args):
     for key in ("cpu_temp_c", "gpu_temp_c"):
         if sample.get(key) is not None and sample[key] >= args.max_temp_c:
             return f"{key} reached threshold"
+    dimm, dimm_limit = sample.get("dimm_temp_c"), sample.get("dimm_temp_limit_c")
+    if dimm is not None and dimm_limit is not None and dimm >= dimm_limit:
+        return "DIMM temperature reached sensor high threshold"
     return None
 
 
@@ -323,6 +333,7 @@ def aggregate(samples):
         ("vram_used_bytes", max, "peak_vram_bytes"),
         ("gtt_used_bytes", max, "peak_gtt_bytes"),
         ("cpu_temp_c", max, "peak_cpu_c"), ("gpu_temp_c", max, "peak_gpu_c"),
+        ("dimm_temp_c", max, "peak_dimm_c"),
         ("gpu_busy_pct", max, "peak_gpu_busy_pct"), ("gpu_power_w", max, "peak_gpu_power_w"),
     ):
         values = [sample[key] for sample in samples if sample.get(key) is not None]
@@ -460,7 +471,7 @@ def summarize(output, records):
     fields = ["model", "case_id", "phase", "num_predict", "repetition", "status", "prompt_eval_count",
               "prompt_eval_cached_count", "prompt_uncached_count", "prefill_basis", "eval_count", "done_reason",
               "prefill_tps", "generation_tps", "load_s", "ttft_first_s", "ttft_visible_s", "elapsed_s",
-              "peak_vram_gib", "min_ram_gib", "swap_growth_mib", "peak_cpu_c", "peak_gpu_c", "quality_score", "error"]
+              "peak_vram_gib", "min_ram_gib", "swap_growth_mib", "peak_cpu_c", "peak_gpu_c", "peak_dimm_c", "quality_score", "error"]
     rows = []
     for record in records:
         case, terminal = record["case"], record.get("terminal") or {}

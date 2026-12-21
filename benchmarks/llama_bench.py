@@ -18,10 +18,18 @@ from run import (BenchmarkError, Host, Ollama, aggregate, append_json, check_col
 
 def resolve_model(store, tag, client):
     # Explicit registry tags prevent paths outside the local model store.
-    if tag not in {"gemma4:e2b", "gemma4:e4b", "gemma4:26b", "llama3:latest"}:
-        raise BenchmarkError("Select an audited Gemma 4 model or the installed Llama 3 control")
-    family, version = tag.split(":")
-    manifest = store / "manifests/registry.ollama.ai/library" / family / version
+    installed = next((model for model in client.json("/api/tags")["models"] if model["name"] == tag), None)
+    if installed is None:
+        raise BenchmarkError(f"{tag} is absent from the running Ollama inventory")
+    name, separator, version = tag.rpartition(":")
+    parts = name.split("/")
+    if not separator or len(parts) not in {1, 2} or any(
+        not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", part) for part in [*parts, version]
+    ):
+        raise BenchmarkError("Expected an explicit local registry model tag (model:tag or namespace/model:tag)")
+    if len(parts) == 1:
+        parts.insert(0, "library")
+    manifest = store.joinpath("manifests", "registry.ollama.ai", *parts, version)
     layers = json.loads(manifest.read_text())["layers"]
     models = [layer for layer in layers if layer["mediaType"] == "application/vnd.ollama.image.model"]
     if len(models) != 1:
@@ -33,11 +41,29 @@ def resolve_model(store, tag, client):
     with blob.open("rb") as stream:
         if stream.read(4) != b"GGUF" or blob.stat().st_size != layer["size"]:
             raise BenchmarkError("Model layer size or GGUF signature does not match the manifest")
-    installed = next((model for model in client.json("/api/tags")["models"] if model["name"] == tag), None)
-    if installed is None:
-        raise BenchmarkError(f"{tag} is absent from the running Ollama inventory")
     return {"name": tag, "digest": installed["digest"], "gguf_digest": layer["digest"],
             "size": layer["size"], "path": str(blob), "details": installed["details"]}
+
+
+def verified_artifact(model, manifest):
+    report = json.loads(manifest.read_text())
+    source = report.get("source", {})
+    if (report.get("verified") is not True or report.get("metadata_verified") is not True
+            or source.get("name") != model["name"] or source.get("gguf_digest") != model["gguf_digest"]
+            or f"sha256:{report.get('source_file_sha256')}" != model["gguf_digest"]):
+        raise BenchmarkError("Derived artifact does not match the installed model's verified source")
+    artifact = report["artifact"]
+    path = Path(artifact["path"])
+    stat = path.stat()
+    if (stat.st_size != artifact["size"] or stat.st_mtime_ns != artifact["mtime_ns"]
+            or not re.fullmatch(r"[0-9a-f]{64}", artifact["sha256"])):
+        raise BenchmarkError("Derived artifact changed since verification; prepare or verify it again")
+    with path.open("rb") as stream:
+        if stream.read(4) != b"GGUF":
+            raise BenchmarkError("Derived artifact is not a GGUF")
+    return {**model, "original_gguf_path": model["path"], "original_gguf_size": model["size"],
+            "path": str(path), "size": stat.st_size, "derived_sha256": artifact["sha256"],
+            "verification_manifest": str(manifest.resolve())}
 
 
 def execute(args):
@@ -52,6 +78,8 @@ def execute(args):
     ensure_idle(client)
     host = Host()
     model = resolve_model(args.model_store, args.model, client)
+    if args.derived_manifest:
+        model = verified_artifact(model, args.derived_manifest)
     initial = host.sample()
     check_cold_budget(initial, model, args)
     if reason := safety_reason(initial, initial, args):
@@ -61,7 +89,7 @@ def execute(args):
                "-ngl", "99", "-fa", "off", "-ctk", "f16", "-ctv", "f16",
                "-t", "12", "-b", "512", "-ub", "512", "-lm", "mmap",
                "-p", str(args.prompt), "-n", str(args.generation),
-               "-pg", f"{args.prompt},{args.generation}", "-r", str(args.repeats), "-o", "json", "--progress"]
+               "-pg", f"{args.prompt},{args.generation}", "-r", str(args.repeats), "-o", "json", "--progress", "-v"]
     args.output.mkdir(parents=True, exist_ok=False)
     metadata = {"started_utc": now(), "model": model, "version": version.stdout + version.stderr,
                 "devices": devices.stdout + devices.stderr, "command": command, "host": host.metadata(),
@@ -123,6 +151,7 @@ def main():
     parser.add_argument("--device", choices=["Vulkan0", "ROCm0"], required=True)
     parser.add_argument("--model", default="gemma4:e2b")
     parser.add_argument("--model-store", type=Path, default=Path("/usr/share/ollama/.ollama/models"))
+    parser.add_argument("--derived-manifest", type=Path, help="Use a verified text-only copy of the selected model")
     parser.add_argument("--prompt", type=int, default=512, choices=[128, 512, 2048])
     parser.add_argument("--generation", type=int, default=128, choices=[128, 256])
     parser.add_argument("--repeats", type=int, default=1, choices=[1, 3, 5])

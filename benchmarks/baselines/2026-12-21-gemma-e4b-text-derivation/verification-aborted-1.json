@@ -1,0 +1,44 @@
+{
+  "started_utc": "2026-12-21T20:24:15.470571+00:00",
+  "source": {
+    "name": "gemma4:e4b",
+    "digest": "c6eb396dbd5992bbe3f5cdb947e8bbc0ee413d7c17e2beaae69f5d569cf982eb",
+    "gguf_digest": "sha256:4c27e0f5b5adf02ac956c7322bd2ee7636fe3f45a8512c9aba5385242cb6e09a",
+    "size": 9608338848,
+    "path": "/usr/share/ollama/.ollama/models/blobs/sha256-4c27e0f5b5adf02ac956c7322bd2ee7636fe3f45a8512c9aba5385242cb6e09a",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "gemma4",
+      "families": [
+        "gemma4"
+      ],
+      "parameter_size": "8.0B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "verified": false,
+  "failure": "swap growth above threshold",
+  "source_tensor_count": 2131,
+  "removed_tensors": {
+    "a": 749,
+    "mm": 4,
+    "v": 658
+  },
+  "retained_tensor_count": 720,
+  "retained_tensor_bytes": 8604256424,
+  "finished_utc": "2026-12-21T20:24:30.787342+00:00",
+  "memory_and_thermal": {
+    "sample_count": 54,
+    "min_ram_available_bytes": 4803960832,
+    "peak_swap_used_bytes": 1255845888,
+    "peak_vram_bytes": 204251136,
+    "peak_gtt_bytes": 49901568,
+    "peak_cpu_c": 79.75,
+    "peak_gpu_c": 44.0,
+    "peak_dimm_c": 45.0,
+    "peak_gpu_busy_pct": 0,
+    "peak_gpu_power_w": 26.061,
+    "max_swap_growth_bytes": 310611968
+  }
+}

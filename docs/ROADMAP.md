@@ -41,7 +41,7 @@ Antes de cada ejecución, consultar el estado de los servicios, memoria y `/api/
 
 ## Fase 2 · Comparación de runtimes y modelos
 
-**Avance 2026-12-21:** binarios aislados de llama.cpp build 13548 del mismo commit, Vulkan y ROCm activos en Radeon 890M y microbenchmark Llama 3 completado en ambos. El propietario autorizó y aplicó los permisos GPU para el usuario de pruebas. Los GGUF combinados de Gemma de Ollama incluyen tensores multimodales que el cargador upstream no acepta directamente. Siguiente incremento, preparar copia de texto compatible, verificar identidad de los pesos de texto y comparar con la campaña repetida de fase 1. Ver [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md) y [PROGRESS.md](PROGRESS.md).
+**Avance 2026-12-21:** binarios aislados de llama.cpp build 13548 del mismo commit, Vulkan y ROCm activos en Radeon 890M y microbenchmark Llama 3 completado en ambos. Las tres copias Gemma text-only se verificaron tensor a tensor y ya se completó el microbenchmark inicial de E2B, E4B y 26B con ambas aceleraciones. Siguiente incremento, comparación HTTP con llama-server, corpus de fase 1, contexto 4096, control de caché y múltiples repeticiones. Ver [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md) y [PROGRESS.md](PROGRESS.md).
 
 Ramas sugeridas `feat/llama-cpp-benchmarks` y `experiment/model-evaluation`. Evaluar cuatro combinaciones con el mismo GGUF cuando sea técnicamente posible.
 

@@ -1,5 +1,40 @@
 # AI Lab · Registro de progreso
 
+## 2026-12-21 (UTC) · Gemma 4 text-only y comparación inicial de backends
+
+**Estado:** resuelta la incompatibilidad de los GGUF combinados. Las tres copias de texto están verificadas y las seis combinaciones (Vulkan/ROCm × E2B/E4B/26B) completaron el microbenchmark. Falta comparar la API HTTP de llama.cpp con el corpus y el contexto de la referencia Ollama y repetir los microbenchmarks bajo condiciones térmicas equivalentes.
+
+- Se utiliza el lector/escritor GGUF upstream del mismo commit `18e1bd7e513971330432b4d0f5b217cf5237dbc1` y entorno virtual aislado (NumPy 2.2.6, PyYAML 6.0.2). El extractor `derive_gemma_text.py` copia los descriptores y metadatos de los tres modelos auditados, filtra los tensores de audio, visión y proyección y verifica nombres, tipos, dimensiones, byte order, alineamiento y SHA-256 de cada tensor. Los pesos cuantizados permanecen idénticos y el archivo original se verifica contra su digest del manifiesto Ollama. No se modifican los blobs originales, ni se incluyen GGUF en Git.
+- Los intentos iniciales de E2B y E4B alcanzaron el límite de crecimiento de swap mientras se copiaban o verificaban sus pesos. Se conservaron las copias parciales completas y los informes de aborto. La revisión de la verificación utiliza lecturas acotadas por bloques con los mappings liberados y permite reanudar sin reescribir los pesos. La posterior escritura por bloques de 4 MiB permitió derivar y verificar el 26B de principio a fin, con crecimiento máximo de swap de 8,73 MiB durante la derivación. Se conservaron las evidencias del aborto y reanudación. Los 16 tests del ejecutor, extracción, integridad, selección de modelo y watchdog pasaron.
+- El selector de llama-bench acepta tags explícitos de modelos presentes en el registro local y comprueba su manifiesto, el único tensor layer GGUF y el presupuesto de memoria. El informe de derivación sigue restringido a los tres Gemma cuyo formato se ha auditado. Para Muse Glimmer, futuros Qwen y otros modelos se reutilizarán corpus, métricas y guardas tras comprobar compatibilidad de cada GGUF con el runtime.
+
+| Modelo | Tensores de texto verificados | GGUF derivado (GB) | SHA-256 del archivo derivado |
+|---|---:|---:|---|
+| E2B | 601 | 6,179 | `bb5e66a06d3a8f53b913012625d333edb8b3fffe11139904e94df2554fdd1bea` |
+| E4B | 720 | 8,620 | `7138a1041458ccdfc44aa0aedddd226a87af166896d2ff60f225d645f5893b6c` |
+| 26B | 658 | 16,795 | `3318bd754df1683409a2afe608107a969519b81a0ddd53d5da1d680dcd120f28` |
+
+Informes con las huellas individuales: [E2B](../benchmarks/baselines/2026-12-21-gemma-e2b-text-derivation/verification.json), [E4B](../benchmarks/baselines/2026-12-21-gemma-e4b-text-derivation/verification.json), [26B](../benchmarks/baselines/2026-12-21-gemma-26b-text-derivation/verification.json). Reproducir el entorno y los comandos desde [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md).
+
+### Microbenchmarks de Gemma 4
+
+Mismos GGUF derivados por modelo en ambos runtimes, commit de llama.cpp idéntico, 12 hilos CPU, batch/ubatch 512, KV f16, flash attention desactivada, offload solicitado 99 capas y mmap. Una repetición tras el warmup interno, `pp512`, `tg128` y `pg512,128`. Todos los modelos tuvieron actividad GPU (97–100%) y se ejecutaron de uno en uno.
+
+| Modelo | Backend | pp512 (tok/s) | tg128 (tok/s) | pg512,128 (tok/s) | Pico VRAM (GiB) | Pico DIMM °C |
+|---|---|---:|---:|---:|---:|---:|
+| E2B | [Vulkan](../benchmarks/baselines/2026-12-21-gemma-e2b-text-vulkan/bench.json) | 2279,85 | 25,63 | 119,51 | 2,08 | 47,75 |
+| E2B | [ROCm](../benchmarks/baselines/2026-12-21-gemma-e2b-text-rocm/bench.json) | 2297,96 | 23,84 | 110,81 | 2,33 | 51,50 |
+| E4B | [Vulkan](../benchmarks/baselines/2026-12-21-gemma-e4b-text-vulkan/bench.json) | 836,18 | 12,96 | 58,75 | 3,53 | 51,75 |
+| E4B | [ROCm](../benchmarks/baselines/2026-12-21-gemma-e4b-text-rocm-retry/bench.json) | 880,35 | 12,57 | 57,98 | 3,81 | 53,50 |
+| 26B | [Vulkan](../benchmarks/baselines/2026-12-21-gemma-26b-text-vulkan/bench.json) | 396,40 | 14,88 | 61,92 | 16,50 | 53,25 |
+| 26B | [ROCm](../benchmarks/baselines/2026-12-21-gemma-26b-text-rocm/bench.json) | 439,11 | 14,31 | 60,19 | 16,77 | 54,25 |
+
+Vulkan genera ligeramente más rápido en estas seis observaciones (E2B +7,5%, E4B +3,1%, 26B +4,0% frente a ROCm). ROCm procesa los prompts sintéticos más rápido en los tres. En E4B se registró offload 43/43 y buffer CPU_Mapped de 5376 MiB además de 525 MiB CPU y ~2829,7 MiB GPU; en 26B, 31/31 capas, ~16001,4 MiB GPU y 577,5 MiB CPU. E2B no incluyó el registro detallado de capas en la primera ejecución. La asignación de los pesos difiere de Ollama (incluidos los componentes multimodales originales), por lo que la VRAM observada y las tasas de microbenchmark se deben interpretar junto con memoria mapeada, tamaño de KV y las condiciones del test. Las tasas HTTP previas de Ollama a 4K no son directamente equivalentes a `llama-bench` con tokens sintéticos. Se requiere una comparación HTTP y repeticiones antes de elegir un runtime.
+
+El primer E4B ROCm se detuvo al alcanzar 55 °C de DIMM, se conservó el intento y la repetición tras enfriamiento terminó dentro del mismo umbral. El guard incluye el `temp1_max` anunciado por el sensor SPD. Los 26B tuvieron aumentos máximos de swap por ejecución de ~189 MiB (Vulkan) y ~160 MiB (ROCm), dentro del límite de 256 MiB. Se introdujeron intervalos de enfriamiento entre ensayos. Ollama volvió a `/api/ps` vacío y los cuatro endpoints de producción devolvieron HTTP 200 con PID de servicios iguales. El swap residual al terminar era aproximadamente 1 GiB, con 5,9 GiB de RAM disponible.
+
+**Siguiente incremento:** servidor llama.cpp aislado y adaptador HTTP para aplicar exactamente el corpus de fase 1, con contexto 4096, opciones de sampling y TTFT. Verificar previamente plantilla, tokenizer y equivalencia de texto en las dos implementaciones. Comparar mediana/variabilidad y considerar el tiempo de enfriamiento entre ensayos. Ampliar la evaluación posterior a otros modelos mediante manifiestos y parámetros configurables, y mantener los originales de Ollama.
+
 ## 2026-12-21 (UTC) · Fase 2, validación inicial de llama.cpp
 
 **Estado:** binarios Vulkan y ROCm de la misma revisión preparados y ejecutados en Radeon 890M. Control común Llama 3 con microbenchmark satisfactorio en ambos. La carga directa de los tres Gemma combinados de Ollama falla en llama.cpp por los tensores multimodales adicionales. Siguiente incremento, preparar una copia de texto compatible y verificar igualdad de los tensores de texto, conservando los originales.
