@@ -1,0 +1,101 @@
+[
+  {
+    "model": "gemma4:e4b",
+    "case_id": "cold",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 13.307507066234269,
+      "min": 13.307507066234269,
+      "max": 13.307507066234269,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 310.34183952102563,
+      "min": 310.34183952102563,
+      "max": 310.34183952102563,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.4979607599998417,
+      "min": 0.4979607599998417,
+      "max": 0.4979607599998417,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 10.116692330997466,
+      "min": 10.116692330997466,
+      "max": 10.116692330997466,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 3.231525421142578,
+      "min": 3.231525421142578,
+      "max": 3.231525421142578,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e4b",
+    "case_id": "warm-same-prompt",
+    "phase": "warm-same-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 13.366658082765928,
+      "min": 13.366658082765928,
+      "max": 13.366658082765928,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 36.8253594155079,
+      "min": 36.8253594155079,
+      "max": 36.8253594155079,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.13711305700053344,
+      "min": 0.13711305700053344,
+      "max": 0.13711305700053344,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 9.71344114599924,
+      "min": 9.71344114599924,
+      "max": 9.71344114599924,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 3.231525421142578,
+      "min": 3.231525421142578,
+      "max": 3.231525421142578,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e4b",
+    "case_id": "perf-128-128",
+    "phase": "warm-varied-prompt",
+    "attempts": 1,
+    "successful": 0,
+    "generation_tps": null,
+    "prefill_tps": null,
+    "ttft_visible_s": null,
+    "elapsed_s": null,
+    "peak_vram_gib": null,
+    "quality_score": null
+  }
+]

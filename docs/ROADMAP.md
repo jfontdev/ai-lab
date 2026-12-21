@@ -41,7 +41,7 @@ Antes de cada ejecución, consultar el estado de los servicios, memoria y `/api/
 
 ## Fase 2 · Comparación de runtimes y modelos
 
-**Avance 2026-12-21:** binarios aislados de llama.cpp build 13548 del mismo commit, Vulkan y ROCm activos en Radeon 890M y microbenchmark Llama 3 completado en ambos. Las tres copias Gemma text-only se verificaron tensor a tensor y ya se completó el microbenchmark inicial de E2B, E4B y 26B con ambas aceleraciones. Siguiente incremento, comparación HTTP con llama-server, corpus de fase 1, contexto 4096, control de caché y múltiples repeticiones. Ver [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md) y [PROGRESS.md](PROGRESS.md).
+**Avance 2026-12-21:** binarios aislados de llama.cpp build 13548 del mismo commit, Vulkan y ROCm activos en Radeon 890M y microbenchmarks Llama 3 y los tres Gemma text-only verificados. Comparación HTTP inicial de los tres runtimes y modelos mediante corpus literal, contexto 4096 y mediciones de TTFT. La diferencia de tokenización entre Ollama y llama.cpp está reproducida, con recuentos coincidentes en textos sintéticos simples y discrepantes en otros. Siguiente incremento, investigación del tokenizer, control explícito de cache, repeticiones y verificación de calidad/plantillas antes de elegir runtime. Ver [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md) y [PROGRESS.md](PROGRESS.md).
 
 Ramas sugeridas `feat/llama-cpp-benchmarks` y `experiment/model-evaluation`. Evaluar cuatro combinaciones con el mismo GGUF cuando sea técnicamente posible.
 

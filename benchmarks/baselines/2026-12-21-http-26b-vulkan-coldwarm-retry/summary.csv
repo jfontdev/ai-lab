@@ -1,0 +1,3 @@
+model,case_id,phase,num_predict,repetition,status,prompt_eval_count,prompt_eval_cached_count,prompt_uncached_count,prefill_basis,eval_count,done_reason,prefill_tps,generation_tps,load_s,ttft_first_s,ttft_visible_s,elapsed_s,peak_vram_gib,min_ram_gib,swap_growth_mib,peak_cpu_c,peak_gpu_c,peak_dimm_c,quality_score,error
+gemma4:26b,cold,cold,128,1,ok,154,0,154,uncached,38,eos,145.61367180002136,14.571596966500282,,1.0679694350001228,1.0679694350001228,3.6726618859975133,16.44127655029297,5.7530975341796875,0.0,63.875,59.0,47.75,,
+gemma4:26b,warm-same-prompt,warm-same-prompt,128,1,ok,154,149,5,uncached,128,limit,18.46653863199882,14.793037887859295,,0.27221590500266757,0.27221590500266757,8.93278711899984,16.4412841796875,5.692169189453125,0.0,54.625,54.0,50.75,,

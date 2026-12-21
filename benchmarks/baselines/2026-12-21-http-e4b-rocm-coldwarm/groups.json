@@ -1,0 +1,88 @@
+[
+  {
+    "model": "gemma4:e4b",
+    "case_id": "cold",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 12.767283835172371,
+      "min": 12.767283835172371,
+      "max": 12.767283835172371,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 295.7063060329847,
+      "min": 295.7063060329847,
+      "max": 295.7063060329847,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.5222007180018409,
+      "min": 0.5222007180018409,
+      "max": 0.5222007180018409,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 10.547871573999146,
+      "min": 10.547871573999146,
+      "max": 10.547871573999146,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 3.4302139282226562,
+      "min": 3.4302139282226562,
+      "max": 3.4302139282226562,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e4b",
+    "case_id": "warm-same-prompt",
+    "phase": "warm-same-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 12.789713233646179,
+      "min": 12.789713233646179,
+      "max": 12.789713233646179,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 10.062771569047719,
+      "min": 10.062771569047719,
+      "max": 10.062771569047719,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.49848512500102515,
+      "min": 0.49848512500102515,
+      "max": 0.49848512500102515,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 10.506720433000737,
+      "min": 10.506720433000737,
+      "max": 10.506720433000737,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 3.4302215576171875,
+      "min": 3.4302215576171875,
+      "max": 3.4302215576171875,
+      "stdev": null
+    },
+    "quality_score": null
+  }
+]

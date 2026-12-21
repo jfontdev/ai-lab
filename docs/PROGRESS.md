@@ -1,5 +1,69 @@
 # AI Lab · Registro de progreso
 
+## 2026-12-21 (UTC) · Comparación HTTP de Ollama y llama.cpp
+
+**Estado:** validada una comparación HTTP inicial de las nueve combinaciones de los tres Gemma y los tres runtimes. `llama_http.py` usa un `llama-server` temporal (loopback, un slot y 4096 de contexto), con arranque y cierre del proceso controlados, SSE incremental, tiempos nativos, tokenización y muestreo de memoria/temperatura. La discrepancia de tokenización entre Ollama y llama.cpp permanece como cuestión a resolver antes de una comparación estricta de prefill. Los benchmarks de generación y TTFT se conservan como mediciones de peticiones con texto idéntico y sus correspondientes conteos reales.
+
+- Se utiliza el mismo corpus sintético de fase 1, con hash de cada prompt que permite contrastar su identidad. El ejecutor Ollama admite `--raw` para omitir la plantilla de chat. Se fijaron temperatura 0, semilla 42, top_k 64, top_p 0,95, min_p 0, repeat_penalty 1, 12 hilos y batch 512. llama.cpp usa además ubatch 512, KV f16, offload 99, flash attention off y mmap. Se mantienen los GGUF derivados verificados y la versión llama.cpp 13548. El ejecutor llama-server guarda los tokens de entrada como SHA-256 de su secuencia de IDs y el conteo real, y calcula generación/prefill con los campos de timing nativos convertidos a ns. El campo `timings.cache_n` representa tokens de prompt recuperados de caché, a diferencia de `tokens_cached`, que describe el contenido del slot. El resultado conserva los campos originales.
+- Se completaron cinco peticiones de E2B en cada uno de los tres runtimes. La comparación corta de E4B y 26B priorizó las dos peticiones frío/caliente, tras un aborto por DIMM en la tercera petición E4B/Vulkan (55 °C) y otro por swap al arrancar 26B/Vulkan (262,34 MiB de crecimiento). Ambos se preservan. Se redujo la longitud de las campañas y se esperó al enfriamiento, con límite DIMM intacto. 26B/Vulkan completó la repetición. Se corrigió también la comprobación de puerto para permitir conexiones `TIME_WAIT` de una instancia anterior y se mantuvo el API en 127.0.0.1. No hubo dos modelos de prueba ejecutándose simultáneamente.
+
+### Resultados HTTP con el mismo texto
+
+Comparación del prompt inicial (frío) y su repetición literal (caliente), una ejecución por condición. Los dos llama-server comparten la secuencia de IDs tokenizados (154 tokens); Ollama con `raw` informa 139 tokens para el mismo texto en los tres Gemma. Los modelos generaron 128 tokens salvo la primera petición de 26B/Vulkan, que terminó con 38. La tabla muestra generación caliente y TTFT caliente para mayores garantías de igualdad del límite de generación. La carga fría en Ollama entra en TTFT; en llama-server se mide el tiempo previo de arranque del servidor por separado.
+
+| Modelo | Runtime | Gen. caliente (tok/s) | TTFT caliente (s) | TTFT primera petición (s) | Arranque server (s) |
+|---|---|---:|---:|---:|---:|
+| E2B | Ollama ROCm | 24,75 | 0,248 | 4,645 | incluido |
+| E2B | llama.cpp Vulkan | 26,37 | 0,062 | 0,339 | 1,757 |
+| E2B | llama.cpp ROCm | 24,49 | 0,171 | 0,258 | 0,791 |
+| E4B | Ollama ROCm | 12,89 | 0,270 | 4,877 | incluido |
+| E4B | llama.cpp Vulkan | 13,37 | 0,137 | 0,498 | 2,259 |
+| E4B | llama.cpp ROCm | 12,79 | 0,498 | 0,522 | 1,005 |
+| 26B | Ollama ROCm | 13,65 | 0,268 | 8,113 | incluido |
+| 26B | llama.cpp Vulkan | 14,79 | 0,272 | 1,068 | 5,546 |
+| 26B | llama.cpp ROCm | 14,00 | 2,012 | 1,720 | 7,858 |
+
+El 26B/ROCm presenta TTFT alto incluso al reutilizar 149 tokens en la repetición, que debe caracterizarse con más repeticiones. La cache de disco y la temperatura inicial variaron entre ejecuciones y no se limpió la caché del SO. Los valores se usan como piloto comparativo, sin extrapolar una elección definitiva del backend.
+
+E2B completó también las tres entradas variadas (texto idéntico):
+
+| Objetivo | Runtime | Entrada real (tokens) | Salida real (tokens) | Gen. tok/s | TTFT s |
+|---|---|---:|---:|---:|---:|
+| 128 | Ollama | 148 | 128 | 24,76 | 0,364 |
+| 128 | Vulkan | 161 | 79 | 26,65 | 0,155 |
+| 128 | ROCm | 161 | 128 | 24,45 | 0,222 |
+| 512 | Ollama | 573 | 128 | 24,37 | 1,158 |
+| 512 | Vulkan | 622 | 118 | 26,01 | 0,366 |
+| 512 | ROCm | 622 | 118 | 23,71 | 0,468 |
+| 2048 | Ollama | 2302 | 128 | 23,17 | 2,851 |
+| 2048 | Vulkan | 2495 | 128 | 21,53 | 1,288 |
+| 2048 | ROCm | 2495 | 128 | 20,30 | 1,302 |
+
+Los dos llama-server reportaron hashes de tokenización idénticos en todos los cinco casos E2B. La longitud de salida puede acabar antes del límite por EOS. Es necesario tener en cuenta estas diferencias de longitud, además de las diferencias entre tokenizers, al comparar velocidades. El caso largo indica una TTFT menor para ambos llama-server, con una generación más lenta que Ollama para el texto de referencia. Los resultados no demuestran que los logits o la ejecución interna sean equivalentes.
+
+### Investigación del tokenizer
+
+En E2B se realizó una prueba ligera con un único token de salida y distintos textos simples. Los resultados de la repetición ampliada fueron:
+
+| Texto literal | Ollama tokens | llama.cpp tokens |
+|---|---:|---:|
+| `hello` | 1 | 1 |
+| `hello` repetido 128 veces | 128 | 128 |
+| `hello world` repetido 256 veces | 512 | 1024 |
+| `hello` repetido 512 veces | 512 | 512 |
+| `hello` repetido 2048 veces | 2048 | 2048 |
+
+Se pueden obtener recuentos iguales con entradas controladas, aunque la igualdad del conteo no demuestra identidad completa de los IDs. Para el `hello` repetido 2048 veces, TTFT fue 1,969 s en Ollama y 0,736 s en llama.cpp/Vulkan, con 512 tokens de caché conocidos en llama.cpp y caché desconocida en Ollama. Evitar el análisis de tasa de generación en estos probes: el intervalo de un único token puede ser nulo o despreciable. El ejecutor actualizado registra `generation_tps=null` para ese caso. Los registros de la primera prueba conservan sus tiempos originales y no se usan como mediciones de throughput.
+
+### Evidencias y continuación
+
+- Resultados E2B [Ollama](../benchmarks/baselines/2026-12-21-http-e2b-ollama/summary.csv), [Vulkan](../benchmarks/baselines/2026-12-21-http-e2b-vulkan/summary.csv) y [ROCm](../benchmarks/baselines/2026-12-21-http-e2b-rocm/summary.csv).
+- E4B [Ollama](../benchmarks/baselines/2026-12-21-http-e4b-ollama-short/summary.csv), [Vulkan, intento parcialmente completado](../benchmarks/baselines/2026-12-21-http-e4b-vulkan-short/summary.csv) y [ROCm](../benchmarks/baselines/2026-12-21-http-e4b-rocm-coldwarm/summary.csv).
+- 26B [Ollama](../benchmarks/baselines/2026-12-21-http-26b-ollama-coldwarm/summary.csv), [Vulkan, repetición](../benchmarks/baselines/2026-12-21-http-26b-vulkan-coldwarm-retry/summary.csv), [ROCm](../benchmarks/baselines/2026-12-21-http-26b-rocm-coldwarm/summary.csv) y [aborto inicial Vulkan](../benchmarks/baselines/2026-12-21-http-26b-vulkan-coldwarm/metadata.json).
+- Probes ampliados [Ollama](../benchmarks/baselines/2026-12-21-tokenizer-e2b-ollama-expanded/summary.csv) y [Vulkan](../benchmarks/baselines/2026-12-21-tokenizer-e2b-vulkan-expanded/summary.csv). Los probes iniciales también se conservaron. Los scripts se probaron con datos sintéticos, incluyendo mapeo de timings y SSE. [Procedimiento](../benchmarks/LLAMA_CPP.md).
+- Los cuatro endpoints de producción siguen devolviendo HTTP 200 y conservan sus PID. Ollama vuelve a estar sin modelos residentes y no quedan listeners de prueba en 18081/18082. RAM disponible ~5,9 GiB, swap residual ~1,0 GiB y DIMM 47 °C al comprobar al final. No hubo cambios de configuración en los servicios existentes.
+- Próximos experimentos: identificar por qué las implementaciones del tokenizer divergen para texto ordinario, contrastar plantillas chat y calidad en vez de comparar solamente los prompts literales, y preparar un corpus de prefill de conteo controlado con prefijos variables y estados de caché explícitos. Medir repeticiones con enfriamiento entre grupos. La selección de runtime y la evaluación de MiniCPM5, Muse Glimmer 1.5, Inkling 2 Mini y sucesores de Qwen siguen pendientes de estas comprobaciones y de sus requisitos de memoria.
+
 ## 2026-12-21 (UTC) · Gemma 4 text-only y comparación inicial de backends
 
 **Estado:** resuelta la incompatibilidad de los GGUF combinados. Las tres copias de texto están verificadas y las seis combinaciones (Vulkan/ROCm × E2B/E4B/26B) completaron el microbenchmark. Falta comparar la API HTTP de llama.cpp con el corpus y el contexto de la referencia Ollama y repetir los microbenchmarks bajo condiciones térmicas equivalentes.

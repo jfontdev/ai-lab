@@ -1,0 +1,88 @@
+[
+  {
+    "model": "gemma4:26b",
+    "case_id": "cold",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 13.633909463909594,
+      "min": 13.633909463909594,
+      "max": 13.633909463909594,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 147.35737171593834,
+      "min": 147.35737171593834,
+      "max": 147.35737171593834,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 8.112952284998755,
+      "min": 8.112952284998755,
+      "max": 8.112952284998755,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 17.53403677499955,
+      "min": 17.53403677499955,
+      "max": 17.53403677499955,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 18.101917266845703,
+      "min": 18.101917266845703,
+      "max": 18.101917266845703,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:26b",
+    "case_id": "warm-same-prompt",
+    "phase": "warm-same-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 13.65028650784707,
+      "min": 13.65028650784707,
+      "max": 13.65028650784707,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 1820.4555183088319,
+      "min": 1820.4555183088319,
+      "max": 1820.4555183088319,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.2679738919978263,
+      "min": 0.2679738919978263,
+      "max": 0.2679738919978263,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 9.684146793999389,
+      "min": 9.684146793999389,
+      "max": 9.684146793999389,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 18.101917266845703,
+      "min": 18.101917266845703,
+      "max": 18.101917266845703,
+      "stdev": null
+    },
+    "quality_score": null
+  }
+]

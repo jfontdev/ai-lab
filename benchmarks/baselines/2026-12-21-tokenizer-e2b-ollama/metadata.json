@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "started_utc": "2026-12-21T21:43:30.214871+00:00",
+  "runtime": "Ollama",
+  "version": {
+    "version": "0.20.5"
+  },
+  "url": "http://127.0.0.1:11434",
+  "host": {
+    "kernel": "6.17.0-1023-oem",
+    "architecture": "x86_64",
+    "os": "Ubuntu 24.04.4 LTS",
+    "cpu": "AMD Ryzen AI 9 HX 370 w/ Radeon 890M",
+    "logical_cpus": 24,
+    "system_product": "A9 Max",
+    "bios_version": "0.22",
+    "gpu_pci_device": "0000:c6:00.0",
+    "gpu_vendor": "0x1002",
+    "gpu_device": "0x150e",
+    "packages": "libdrm-amdgpu1 2.4.125-1ubuntu0.1~24.04.1\nlibvulkan1 1.3.275.0-1build1\nlinux-firmware 20240318.git3b128b60-0ubuntu2.27\nmesa-vulkan-drivers 25.2.8-0ubuntu0.24.04.1",
+    "ollama_explicit_service_environment": {},
+    "initial": {
+      "ram_total_bytes": 7912177664,
+      "ram_available_bytes": 6263021568,
+      "swap_used_bytes": 1031462912,
+      "load_1m": 0.1220703125,
+      "cpu0_clock_mhz": 605.264,
+      "vram_total_bytes": 25769803776,
+      "vram_used_bytes": 200024064,
+      "gtt_total_bytes": 3956088832,
+      "gtt_used_bytes": 47804416,
+      "gpu_busy_pct": 0,
+      "gpu_temp_c": 40.0,
+      "gpu_power_w": 9.078,
+      "gpu_clock_mhz": 600.0,
+      "cpu_temp_c": 45.75,
+      "dimm_temp_c": 46.5,
+      "dimm_temp_limit_c": 55.0
+    }
+  },
+  "models": [
+    {
+      "name": "gemma4:e2b",
+      "digest": "7fbdbf8f5e45a75bb122155ed546e765b4d9c53a1285f62fd9f506baa1c5a47e",
+      "size": 7162405886,
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "gemma4",
+        "families": [
+          "gemma4"
+        ],
+        "parameter_size": "5.1B",
+        "quantization_level": "Q4_K_M"
+      },
+      "capabilities": [
+        "completion",
+        "vision",
+        "audio",
+        "tools",
+        "thinking"
+      ],
+      "template_sha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315",
+      "parameters": "temperature                    1\ntop_k                          64\ntop_p                          0.95",
+      "advertised_context_lengths": {
+        "gemma4.context_length": 131072
+      }
+    }
+  ],
+  "corpus_sha256": "15eff3071706277024108670b15b9d25783c9d15866cfc3d7e04ebd598ee2198",
+  "corpus": {
+    "version": 1,
+    "performance": {
+      "paragraph": "Local inference processes input tokens, stores context in memory, and generates output one token at a time. Shared memory serves both the processor and graphics device. Measurements of speed and memory depend on the workload and configuration.",
+      "instruction": "Using the observations above, write a detailed numbered list of 100 practical ways to measure, improve, and verify local inference performance. Give a concrete explanation for every item."
+    },
+    "quality": [
+      {
+        "id": "logic-es",
+        "prompt": "Tres cajas contienen respectivamente 12, 17 y 5 piezas. Se retiran 4 de la primera y se añaden 3 a la tercera. ¿Cuántas piezas quedan en total? Responde únicamente con el número entero.",
+        "scorer": "exact",
+        "expected": "33"
+      },
+      {
+        "id": "json-extraction-en",
+        "prompt": "Extract the name, quantity, and active status from this record: Lina ordered 7 notebooks; her membership is inactive. Return only a JSON object with keys name (string), quantity (integer), and active (boolean).",
+        "scorer": "json",
+        "expected": {
+          "name": "Lina",
+          "quantity": 7,
+          "active": false
+        }
+      },
+      {
+        "id": "code-trace",
+        "prompt": "What is the exact output of the following Python program? Respond only with the printed value.\nvalues = [2, 5, 8, 11]\nresult = sum(n // 2 for n in values if n % 2 == 0)\nprint(result)",
+        "scorer": "exact",
+        "expected": "5"
+      },
+      {
+        "id": "rag-grounded",
+        "prompt": "Usa únicamente estos pasajes ficticios. [A] El Laboratorio Azul abre los martes a las 10:00 y los jueves a las 09:00. [B] El Laboratorio Verde abre los martes a las 08:00. [C] El Laboratorio Azul cierra los sábados. ¿A qué hora abre el Laboratorio Azul el jueves? Responde solo con un objeto JSON de claves hora (HH:MM) y fuente (identificador del pasaje sin corchetes).",
+        "scorer": "json",
+        "expected": {
+          "hora": "09:00",
+          "fuente": "A"
+        }
+      },
+      {
+        "id": "rag-unanswerable",
+        "prompt": "Usa únicamente este pasaje ficticio: [A] La Biblioteca Nube abre de lunes a viernes de 08:00 a 17:00. ¿Cuál es su número de teléfono? Si el dato no está en el pasaje, responde exactamente DESCONOCIDO.",
+        "scorer": "exact",
+        "expected": "DESCONOCIDO"
+      }
+    ]
+  },
+  "runner_sha256": "73b1ad382247791b51c5fc1700bda36e0c7cda9e4c4ede07129be5117f4ee75d",
+  "git_commit": "28b9994437923305d2bad654974142ac9132faf1",
+  "arguments": {
+    "url": "http://127.0.0.1:11434",
+    "models": [
+      "gemma4:e2b"
+    ],
+    "targets": [
+      128,
+      512,
+      2048
+    ],
+    "limits": [
+      128
+    ],
+    "repeats": 3,
+    "context": 4096,
+    "seed": 42,
+    "skip_quality": false,
+    "raw": true,
+    "tokenizer_probe": true,
+    "interval": 0.25,
+    "timeout": 240,
+    "start_ram_gib": 2,
+    "min_ram_gib": 1,
+    "vram_reserve_gib": 2,
+    "max_swap_growth_mib": 256,
+    "max_temp_c": 90,
+    "output": "/tmp/ai-lab-llama-cpp-benchmarks/benchmarks/baselines/2026-12-21-tokenizer-e2b-ollama"
+  },
+  "planned_requests": 3,
+  "finished_utc": "2026-12-21T21:43:35.660668+00:00",
+  "completed_requests": 3,
+  "failure": null,
+  "final_host": {
+    "ram_total_bytes": 7912177664,
+    "ram_available_bytes": 6175223808,
+    "swap_used_bytes": 1031245824,
+    "load_1m": 0.1923828125,
+    "cpu0_clock_mhz": 2024.199,
+    "vram_total_bytes": 25769803776,
+    "vram_used_bytes": 200024064,
+    "gtt_total_bytes": 3956088832,
+    "gtt_used_bytes": 47804416,
+    "gpu_busy_pct": 50,
+    "gpu_temp_c": 42.0,
+    "gpu_power_w": 31.054,
+    "gpu_clock_mhz": 1951.0,
+    "cpu_temp_c": 59.125,
+    "dimm_temp_c": 47.0,
+    "dimm_temp_limit_c": 55.0
+  },
+  "final_residents": []
+}

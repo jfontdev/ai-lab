@@ -1,0 +1,131 @@
+[
+  {
+    "model": "gemma4:e2b",
+    "case_id": "one-word",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 1000000.0,
+      "min": 1000000.0,
+      "max": 1000000.0,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 12.435490891002923,
+      "min": 12.435490891002923,
+      "max": 12.435490891002923,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.08144777300185524,
+      "min": 0.08144777300185524,
+      "max": 0.08144777300185524,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 0.08168712800033973,
+      "min": 0.08168712800033973,
+      "max": 0.08168712800033973,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.7268714904785156,
+      "min": 1.7268714904785156,
+      "max": 1.7268714904785156,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "repeat-128",
+    "phase": "warm-varied-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 1000000.0,
+      "min": 1000000.0,
+      "max": 1000000.0,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 524.0188974314887,
+      "min": 524.0188974314887,
+      "max": 524.0188974314887,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.2480836970025848,
+      "min": 0.2480836970025848,
+      "max": 0.2480836970025848,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 0.24829965800017817,
+      "min": 0.24829965800017817,
+      "max": 0.24829965800017817,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.7284812927246094,
+      "min": 1.7284812927246094,
+      "max": 1.7284812927246094,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "repeat-512",
+    "phase": "warm-varied-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 1000000.0,
+      "min": 1000000.0,
+      "max": 1000000.0,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 1833.1641594924426,
+      "min": 1833.1641594924426,
+      "max": 1833.1641594924426,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.564451475001988,
+      "min": 0.564451475001988,
+      "max": 0.564451475001988,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 0.5646277530031512,
+      "min": 0.5646277530031512,
+      "max": 0.5646277530031512,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.7321548461914062,
+      "min": 1.7321548461914062,
+      "max": 1.7321548461914062,
+      "stdev": null
+    },
+    "quality_score": null
+  }
+]

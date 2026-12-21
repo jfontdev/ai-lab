@@ -1,0 +1,113 @@
+[
+  {
+    "model": "gemma4:e2b",
+    "case_id": "one-word",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": null,
+    "prefill_tps": {
+      "n": 1,
+      "median": 23.29326573285983,
+      "min": 23.29326573285983,
+      "max": 23.29326573285983,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 3.7774402950017247,
+      "min": 3.7774402950017247,
+      "max": 3.7774402950017247,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 3.7775138409997453,
+      "min": 3.7775138409997453,
+      "max": 3.7775138409997453,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 7.213115692138672,
+      "min": 7.213115692138672,
+      "max": 7.213115692138672,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "repeat-128",
+    "phase": "warm-varied-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": null,
+    "prefill_tps": {
+      "n": 1,
+      "median": 682.778300008347,
+      "min": 682.778300008347,
+      "max": 682.778300008347,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.4140263519984728,
+      "min": 0.4140263519984728,
+      "max": 0.4140263519984728,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 0.4140761639973789,
+      "min": 0.4140761639973789,
+      "max": 0.4140761639973789,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 7.213115692138672,
+      "min": 7.213115692138672,
+      "max": 7.213115692138672,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "repeat-512",
+    "phase": "warm-varied-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": null,
+    "prefill_tps": {
+      "n": 1,
+      "median": 967.917627291041,
+      "min": 967.917627291041,
+      "max": 967.917627291041,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.7158295629997156,
+      "min": 0.7158295629997156,
+      "max": 0.7158295629997156,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 0.7158898250017955,
+      "min": 0.7158898250017955,
+      "max": 0.7158898250017955,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 7.213127136230469,
+      "min": 7.213127136230469,
+      "max": 7.213127136230469,
+      "stdev": null
+    },
+    "quality_score": null
+  }
+]

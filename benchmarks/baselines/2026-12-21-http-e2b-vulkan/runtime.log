@@ -1,0 +1,58 @@
+0.00.029.631 I srv  llama_server: initializing ...
+0.00.029.644 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.030.723 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.033.819 I srv    load_model: loading model '/tmp/ai-lab-llama-runtime-18e1bd7/derived/e2b/text.gguf'
+0.00.187.043 W load: control-looking token:    212 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.00.192.992 W load: '</s>' is a normal token here, removing it from EOG list
+0.00.695.124 W llama_kv_cache: the V embeddings have different sizes across layers and FA is not enabled - padding V cache to 512
+0.00.696.597 W llama_kv_cache: the V embeddings have different sizes across layers and FA is not enabled - padding V cache to 512
+0.00.710.491 I cmn          init: llama threadpool init, n_threads = 12
+0.01.646.251 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 4096, kv_unified = 'false'
+0.01.646.266 I srv    load_model: prompt sharing between slots is disabled: single slot
+0.01.647.765 I srv  server_run_i: model loaded
+0.01.648.062 I srv  server_on_li: listening on http://localhost:18081
+0.01.757.644 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.01.757.689 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+0.05.897.341 I slot print_timing: id  0 | task 0 | n_gen =    100, tg =  26.04 t/s, tg_3s =  26.30 t/s
+0.06.978.180 I slot print_timing: id  0 | task 0 | prompt eval time =     337.34 ms /   154 tokens (    2.19 ms per token,   456.52 tokens per second)
+0.06.978.183 I slot print_timing: id  0 | task 0 |        eval time =    4883.12 ms /   128 tokens (   38.45 ms per token,    26.01 tokens per second)
+0.06.978.183 I slot print_timing: id  0 | task 0 |       total time =    5220.46 ms /   282 tokens
+0.06.978.188 I slot print_timing: id  0 | task 0 |    graphs reused =        125
+0.06.978.189 I slot print_timing: id  0 | task 0 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.06.978.215 I slot      release: id  0 | task 0 | stop processing: n_tokens = 281, truncated = 0
+0.06.985.298 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.06.985.348 I slot launch_slot_: id  0 | task 130 | processing task, is_child = 0
+0.10.814.870 I slot print_timing: id  0 | task 130 | n_gen =    100, tg =  26.27 t/s, tg_3s =  26.54 t/s
+0.11.900.770 I slot print_timing: id  0 | task 130 | prompt eval time =      61.02 ms /     5 tokens (   12.20 ms per token,    81.93 tokens per second)
+0.11.900.773 I slot print_timing: id  0 | task 130 |        eval time =    4854.38 ms /   128 tokens (   38.22 ms per token,    26.16 tokens per second)
+0.11.900.773 I slot print_timing: id  0 | task 130 |       total time =    4915.40 ms /   133 tokens
+0.11.900.774 I slot print_timing: id  0 | task 130 |    graphs reused =        250
+0.11.900.775 I slot print_timing: id  0 | task 130 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.11.900.789 I slot      release: id  0 | task 130 | stop processing: n_tokens = 281, truncated = 0
+0.11.906.527 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.11.910.737 I slot launch_slot_: id  0 | task 260 | processing task, is_child = 0
+0.15.024.919 I slot print_timing: id  0 | task 260 | prompt eval time =     149.53 ms /   161 tokens (    0.93 ms per token,  1076.70 tokens per second)
+0.15.024.922 I slot print_timing: id  0 | task 260 |        eval time =    2964.63 ms /    79 tokens (   38.01 ms per token,    26.31 tokens per second)
+0.15.024.922 I slot print_timing: id  0 | task 260 |       total time =    3114.16 ms /   240 tokens
+0.15.024.923 I slot print_timing: id  0 | task 260 |    graphs reused =        327
+0.15.024.923 I slot print_timing: id  0 | task 260 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.15.024.937 I slot      release: id  0 | task 260 | stop processing: n_tokens = 239, truncated = 0
+0.15.033.416 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.15.038.281 I slot launch_slot_: id  0 | task 341 | processing task, is_child = 0
+0.19.236.195 I slot print_timing: id  0 | task 341 | n_gen =    100, tg =  25.79 t/s, tg_3s =  26.05 t/s
+0.19.933.654 I slot print_timing: id  0 | task 341 | prompt eval time =     358.86 ms /   622 tokens (    0.58 ms per token,  1733.26 tokens per second)
+0.19.933.656 I slot print_timing: id  0 | task 341 |        eval time =    4536.50 ms /   118 tokens (   38.77 ms per token,    25.79 tokens per second)
+0.19.933.657 I slot print_timing: id  0 | task 341 |       total time =    4895.36 ms /   740 tokens
+0.19.933.658 I slot print_timing: id  0 | task 341 |    graphs reused =        443
+0.19.933.658 I slot print_timing: id  0 | task 341 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.19.933.677 I slot      release: id  0 | task 341 | stop processing: n_tokens = 739, truncated = 0
+0.19.948.813 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.19.955.127 I slot launch_slot_: id  0 | task 462 | processing task, is_child = 0
+0.25.861.393 I slot print_timing: id  0 | task 462 | n_gen =    100, tg =  21.39 t/s, tg_3s =  21.60 t/s
+0.27.177.037 I slot print_timing: id  0 | task 462 | prompt eval time =    1276.89 ms /  2495 tokens (    0.51 ms per token,  1953.97 tokens per second)
+0.27.177.039 I slot print_timing: id  0 | task 462 |        eval time =    5945.00 ms /   128 tokens (   46.81 ms per token,    21.36 tokens per second)
+0.27.177.039 I slot print_timing: id  0 | task 462 |       total time =    7221.89 ms /  2623 tokens
+0.27.177.040 I slot print_timing: id  0 | task 462 |    graphs reused =        568
+0.27.177.040 I slot print_timing: id  0 | task 462 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.27.177.076 I slot      release: id  0 | task 462 | stop processing: n_tokens = 2622, truncated = 0
+0.27.178.010 I srv    operator(): operator(): cleaning up before exit...

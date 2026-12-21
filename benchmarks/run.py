@@ -266,6 +266,17 @@ def make_plan(corpus, targets, limits, repeats, quality):
                    "scorer": case["scorer"], "expected": case["expected"]}
 
 
+def tokenizer_probe_plan():
+    # A single generated token keeps this a lightweight check of input token counts.
+    prompts = [("one-word", "hello"), ("repeat-128", " ".join(["hello"] * 128)),
+               ("repeat-512", " ".join(["hello", "world"] * 256)),
+               ("hello-512", " ".join(["hello"] * 512)),
+               ("hello-2048", " ".join(["hello"] * 2048))]
+    return [{"case_id": case, "phase": "cold" if index == 0 else "warm-varied-prompt",
+             "repetition": 1, "prompt": prompt, "num_predict": 1}
+            for index, (case, prompt) in enumerate(prompts)]
+
+
 def quality_score(case, text):
     if case["scorer"] == "exact":
         return int(text.strip() == case["expected"])
@@ -361,6 +372,11 @@ def run_request(client, host, model, case, args, request_id, last):
                            "temperature": 0, "seed": args.seed}}
     if "thinking" in model["capabilities"]:
         payload["think"] = False
+    if getattr(args, "raw", False):
+        # Match the native llama-server completion experiment, without a chat template.
+        payload["raw"] = True
+        payload["options"].update({"num_thread": 12, "num_batch": 512, "top_k": 64,
+                                   "top_p": 0.95, "min_p": 0, "repeat_penalty": 1.0})
     record = {"request_id": request_id, "timestamp_utc": now(),
               "model": model["name"], "digest": model["digest"], "case": case,
               "prompt_sha256": sha256(case["prompt"]), "request": payload,
@@ -439,6 +455,8 @@ def run_request(client, host, model, case, args, request_id, last):
             record["status"] = "failed"
     if record["terminal"] is not None:
         record.update(metrics(record["terminal"]))
+        if case["num_predict"] == 1:
+            record["generation_tps"] = None  # one-token probe has no sustained decode interval
     if case["phase"] == "quality" and record["status"] == "ok":
         record["quality_score"] = quality_score(case, record["output"])
     record["memory_and_thermal"] = aggregate(samples)
@@ -515,6 +533,9 @@ def parse_args(argv=None):
     parser.add_argument("--context", type=int, default=4096)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--skip-quality", action="store_true")
+    parser.add_argument("--raw", action="store_true", help="Use literal prompts and matched llama-server sampling settings")
+    parser.add_argument("--tokenizer-probe", action="store_true", help="Check simple literal input token counts with one output token")
+    parser.add_argument("--cold-warm-only", action="store_true", help="Only perform the first literal prompt and its identical warm repetition")
     parser.add_argument("--interval", type=float, default=0.25)
     parser.add_argument("--timeout", type=float, default=240)
     parser.add_argument("--start-ram-gib", type=float, default=2)
@@ -524,6 +545,10 @@ def parse_args(argv=None):
     parser.add_argument("--max-temp-c", type=float, default=90)
     parser.add_argument("--output", type=Path, default=HERE / "results" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
     args = parser.parse_args(argv)
+    if args.tokenizer_probe and not args.raw:
+        parser.error("The tokenizer probe requires --raw")
+    if args.tokenizer_probe and args.cold_warm_only:
+        parser.error("Choose either tokenizer-probe or cold-warm-only")
     positive = [args.repeats, args.interval, args.timeout, args.start_ram_gib, args.min_ram_gib,
                 args.vram_reserve_gib, args.max_swap_growth_mib, args.max_temp_c, *args.limits]
     if any(not math.isfinite(value) or value <= 0 for value in positive):
@@ -546,7 +571,10 @@ def campaign(args):
         contexts = model["advertised_context_lengths"].values()
         if contexts and args.context > min(contexts):
             raise BenchmarkError(f"Requested context exceeds the model's advertised maximum: {model['name']}")
-    plan = list(make_plan(corpus, args.targets, args.limits, args.repeats, not args.skip_quality))
+    plan = (tokenizer_probe_plan() if args.tokenizer_probe else
+            list(make_plan(corpus, args.targets, args.limits, args.repeats, not args.skip_quality)))
+    if args.cold_warm_only:
+        plan = plan[:2]
     args.output.mkdir(parents=True, exist_ok=False)
     metadata = {"schema_version": 1, "started_utc": now(), "runtime": "Ollama",
                 "version": client.json("/api/version"), "url": client.base_url,

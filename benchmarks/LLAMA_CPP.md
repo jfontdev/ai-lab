@@ -51,6 +51,35 @@ python3 benchmarks/llama_bench.py \
 
 Las opciones fijas son 12 hilos CPU, 512 batch/ubatch, offload solicitado de 99 capas, caché K/V f16, flash attention deshabilitada y mmap. La tasa `pp512` mide el procesamiento de tokens sintéticos, `tg128` la generación y `pg512,128` la operación combinada. La prueba de HTTP de Ollama mide otras condiciones (tokenizer, plantilla, caché, carga y TTFT). Para comparar extremo a extremo será necesario un servidor llama.cpp aislado y un adaptador de benchmark con prompt y opciones equivalentes.
 
+## Comparación HTTP con prompts literales
+
+`llama_http.py` inicia una instancia local temporal de `llama-server` con un único slot en `127.0.0.1:18081`, context 4096, flash attention off, KV f16, batch/ubatch 512, 12 hilos y offload 99. Usa el endpoint nativo `/completion` en streaming SSE, `/tokenize` para conservar el recuento y digest de los IDs de entrada, y los timings nativos para medir prefill y generación. El ejecutor de Ollama ahora admite `--raw` y fija los mismos parámetros de sampling (temperatura 0, semilla 42, top_k 64, top_p 0,95, min_p 0 y repeat_penalty 1). Ambos reciben exactamente el mismo prompt del corpus, sin plantilla de chat. [API nativa de llama-server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), [API de generación de Ollama](https://docs.ollama.com/api/generate).
+
+Ejemplo E2B, desde el worktree de benchmarks, con los otros clientes de inferencia inactivos y temperaturas recuperadas entre comandos:
+
+```bash
+python3 benchmarks/run.py --models gemma4:e2b --raw --skip-quality \
+  --targets 128 512 2048 --limits 128 --repeats 1 --context 4096
+
+python3 benchmarks/llama_http.py \
+  --binary /tmp/ai-lab-llama-runtime-18e1bd7/vulkan/llama-b13548/llama-server \
+  --device Vulkan0 --model gemma4:e2b \
+  --derived-manifest /tmp/ai-lab-llama-runtime-18e1bd7/derived/e2b/verification.json \
+  --output benchmarks/results/http-e2b-vulkan
+
+python3 benchmarks/llama_http.py \
+  --binary /tmp/ai-lab-llama-runtime-18e1bd7/rocm/llama-server \
+  --device ROCm0 --model gemma4:e2b \
+  --derived-manifest /tmp/ai-lab-llama-runtime-18e1bd7/derived/e2b/verification.json \
+  --output benchmarks/results/http-e2b-rocm
+```
+
+En la sesión interactiva original puede ser necesario `sg render -c 'python3 ...'`. El ejecutor carga el servidor y mide `server_startup_s` aparte del tiempo HTTP. El caso `cold` es la primera solicitud de ese servidor recién preparado. En Ollama incluye la carga on-demand dentro de TTFT. Para comparar desde el inicio de la carga, sumar startup y TTFT del servidor (la page cache del SO permanece sin controlar). El caso `warm-same-prompt` repite literalmente el prompt inicial. Los casos variados usan el mismo corpus e identificadores. Se conserva `cache_prompt=true` en llama-server para medir reutilización comparable al comportamiento habitual de Ollama. El resultado nativo distingue `timings.cache_n`, `prompt_n` y `predicted_n`. Se guarda el último registro con sus timings originales y la métrica normalizada (recuento dividido por duración). No se equipara `tokens_cached` del slot a `timings.cache_n`.
+
+Ollama 0.20.5 y llama.cpp 13548 reportaron un recuento distinto para ciertos textos literales, a pesar de que los metadatos de tokenizer y los tensores de texto fueron verificados. Las cifras de prefill deben interpretarse con su recuento efectivo y caché. Los dos backends de llama.cpp sí reportaron el mismo digest de IDs tokenizados. La API de Ollama utilizada no permite demostrar igualdad de todos los IDs con el servidor alternativo solo a partir de sus conteos. `--tokenizer-probe` ejecuta algunos textos sintéticos con una salida de un token (Ollama requiere `--raw`). El probe mide conteos de entrada, sin utilizar la tasa de generación de un solo token como indicador de rendimiento. `--cold-warm-only` limita las pruebas a las dos primeras peticiones para evitar acumulación térmica en campañas largas.
+
+Los límites de seguridad permanecen activos para ambos runtimes. `llama_http.py` vigila la carga y todas las solicitudes, aborta solo su propio proceso temporal cuando se cruza un límite y comprueba que Ollama permanezca inactivo. Al finalizar se cierra la instancia temporal. La campaña corta E4B/26B tuvo pausas de enfriamiento basadas en la lectura del sensor DIMM. Ver los resultados reales y las limitaciones en [PROGRESS.md](../docs/PROGRESS.md).
+
 ## Compatibilidad de Gemma 4
 
 Los GGUF de Gemma instalados en Ollama incluyen los tensores de proyección/visión/audio dentro del mismo archivo. La revisión de llama.cpp comprobada carga los tensores de texto, pero rechaza el número total del GGUF combinado. El extractor `derive_gemma_text.py` utiliza las herramientas GGUF oficiales de la revisión fijada para generar una copia con los tensores de texto originales, conservando los metadatos completos y verificando tipo, dimensión, tamaño y SHA-256 de cada tensor. Verifica también el SHA-256 del archivo original frente al manifiesto de Ollama. Los originales se abren en lectura y la copia se guarda fuera del almacén de modelos.

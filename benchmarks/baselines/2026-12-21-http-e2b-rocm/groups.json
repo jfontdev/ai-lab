@@ -1,0 +1,217 @@
+[
+  {
+    "model": "gemma4:e2b",
+    "case_id": "cold",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 24.467441290565777,
+      "min": 24.467441290565777,
+      "max": 24.467441290565777,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 601.5272542624456,
+      "min": 601.5272542624456,
+      "max": 601.5272542624456,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.2579530490002071,
+      "min": 0.2579530490002071,
+      "max": 0.2579530490002071,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 5.4894803750030405,
+      "min": 5.4894803750030405,
+      "max": 5.4894803750030405,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.940216064453125,
+      "min": 1.940216064453125,
+      "max": 1.940216064453125,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "warm-same-prompt",
+    "phase": "warm-same-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 24.491326626281488,
+      "min": 24.491326626281488,
+      "max": 24.491326626281488,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 29.342550806626722,
+      "min": 29.342550806626722,
+      "max": 29.342550806626722,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.1713316909990681,
+      "min": 0.1713316909990681,
+      "max": 0.1713316909990681,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 5.3978449089991045,
+      "min": 5.3978449089991045,
+      "max": 5.3978449089991045,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.9402198791503906,
+      "min": 1.9402198791503906,
+      "max": 1.9402198791503906,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "perf-128-128",
+    "phase": "warm-varied-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 24.450400833758668,
+      "min": 24.450400833758668,
+      "max": 24.450400833758668,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 1120.9279333848542,
+      "min": 1120.9279333848542,
+      "max": 1120.9279333848542,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.22235412700320012,
+      "min": 0.22235412700320012,
+      "max": 0.22235412700320012,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 5.457597317003092,
+      "min": 5.457597317003092,
+      "max": 5.457597317003092,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.9402351379394531,
+      "min": 1.9402351379394531,
+      "max": 1.9402351379394531,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "perf-512-128",
+    "phase": "warm-varied-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 23.706603856220653,
+      "min": 23.706603856220653,
+      "max": 23.706603856220653,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 1604.1884276632236,
+      "min": 1604.1884276632236,
+      "max": 1604.1884276632236,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.4679154910008947,
+      "min": 0.4679154910008947,
+      "max": 0.4679154910008947,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 5.44546820100004,
+      "min": 5.44546820100004,
+      "max": 5.44546820100004,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.9733924865722656,
+      "min": 1.9733924865722656,
+      "max": 1.9733924865722656,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "perf-2048-128",
+    "phase": "warm-varied-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 20.299625646356734,
+      "min": 20.299625646356734,
+      "max": 20.299625646356734,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 2055.531480526414,
+      "min": 2055.531480526414,
+      "max": 2055.531480526414,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 1.3021871450000617,
+      "min": 1.3021871450000617,
+      "max": 1.3021871450000617,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 7.607971594999981,
+      "min": 7.607971594999981,
+      "max": 7.607971594999981,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.9948768615722656,
+      "min": 1.9948768615722656,
+      "max": 1.9948768615722656,
+      "stdev": null
+    },
+    "quality_score": null
+  }
+]
