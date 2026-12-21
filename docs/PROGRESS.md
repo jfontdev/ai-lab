@@ -1,5 +1,63 @@
 # AI Lab · Registro de progreso
 
+## 2026-12-21 (UTC) · Campaña repetida y cierre de la referencia Ollama/ROCm
+
+**Estado:** completada la referencia reproducible de fase 1 en los tres Gemma instalados. Siguiente fase, comparación de runtimes en un entorno aislado con los mismos pesos y condiciones. La calidad exploratoria y las limitaciones de caché se conservarán como parte de la interpretación.
+
+- Publicadas las ramas `docs/local-inference-audit` (`1ea1e3d`) y `feat/inference-benchmarks` (`d2b3201`) en `origin`, con autorización del propietario y comprobación de los 14 archivos añadidos respecto de `main`. No se detectaron patrones de credenciales en el material publicado. La rama `main` conserva su commit `72012c7` y el checkout de producción permanece en la rama documental.
+- Campaña 15:59:29–16:16:03 UTC (16 min 33 s) desde el worktree de benchmarks en `d2b3201`. Ollama 0.20.5, ROCm, contexto 4096, temperatura 0, semilla 42, `think: false`, 128/256 tokens máximos, tres repeticiones de cada longitud y límite de generación en caliente. Cada modelo tuvo 25 peticiones (una fría, una repetición literal caliente, 18 de rendimiento y cinco de calidad). **75/75 completadas sin error de ejecución**, 3983 muestras y 39 grupos. Se verificaron 54 peticiones de rendimiento repetidas, sus registros terminales, los digests de los modelos frente al inventario local y las huellas SHA-256 del código y corpus. El journal confirma ROCm y offload 36/36, 43/43 y 31/31 capas en E2B, E4B y 26B.
+- [Metadata](../benchmarks/baselines/2026-12-21-repeated/metadata.json), [peticiones brutas](../benchmarks/baselines/2026-12-21-repeated/requests.jsonl), [muestras](../benchmarks/baselines/2026-12-21-repeated/samples.jsonl), [CSV](../benchmarks/baselines/2026-12-21-repeated/summary.csv) y [estadísticas por grupo](../benchmarks/baselines/2026-12-21-repeated/groups.json). El ejecutor y corpus son idénticos a los de la campaña corta.
+
+### Rendimiento reproducible de generación y prefill
+
+La tabla muestra la mediana de tres repeticiones por combinación. Para generación se incluye desviación estándar muestral (±). La longitud corresponde a los tokens efectivamente reportados por Ollama, idénticos entre los tres Gemma. Todas las peticiones de rendimiento alcanzaron el límite de generación (`done_reason=length`).
+
+| Modelo | Tokens entrada | Gen. 128 (tok/s) | Gen. 256 (tok/s) | TTFT 128 / 256 (s) | Prefill reportado 128 / 256 (tok/s) |
+|---|---:|---:|---:|---|---|
+| E2B | 157 | 24,724 ± 0,008 | 24,577 ± 0,029 | 0,371 / 0,365 | 867,35 / 864,94 |
+| E2B | 582 | 24,393 ± 0,017 | 24,240 ± 0,017 | 1,135 / 1,144 | 610,32 / 610,33 |
+| E2B | 2311 | 23,204 ± 0,033 | 23,101 ± 0,025 | 2,846 / 2,842 | 869,35 / 871,02 |
+| E4B | 157 | 12,871 ± 0,010 | 12,767 ± 0,006 | 0,534 / 0,521 | 455,65 / 457,79 |
+| E4B | 582 | 12,670 ± 0,001 | 12,587 ± 0,008 | 2,058 / 2,050 | 312,53 / 312,54 |
+| E4B | 2311 | 11,950 ± 0,009 | 11,908 ± 0,010 | 4,884 / 4,891 | 492,44 / 492,76 |
+| 26B | 157 | 13,594 ± 0,002 | 13,406 ± 0,007 | 1,251 / 1,225 | 210,32 / 210,59 |
+| 26B | 582 | 13,038 ± 0,013 | 12,912 ± 0,005 | 5,995 / 5,927 | 105,82 / 107,13 |
+| 26B | 2311 | 11,560 ± 0,005 | 11,494 ± 0,004 | 14,187 / 14,207 | 169,38 / 169,65 |
+
+El número de tokens de entrada efectivos y el límite de generación son constantes en cada grupo. La desviación máxima en generación es 0,033 tok/s y en TTFT es 0,079 s, evidencia de estabilidad entre las tres repeticiones bajo estas condiciones. El archivo `groups.json` incluye los extremos y la dispersión de cada métrica.
+
+Ninguna de las 75 respuestas incluyó `prompt_eval_cached_count` (Ollama 0.20.5). Se registra `prefill_basis=reported-count-cache-unknown` y el prefill de la tabla es la tasa calculada con el contador reportado. Los prompts variados limitan el prefijo común, pero no garantizan la ausencia completa de caché. La comparación posterior de prefill puro deberá controlar mejor esta condición, incluyendo el microbenchmark de llama.cpp y su recuento de tokens procesados. Las latencias TTFT y métricas de generación corresponden a peticiones reales.
+
+### Carga y latencia (un ensayo por estado en esta campaña)
+
+| Modelo | Carga fría (s) | TTFT frío (s) | Carga caliente (s) | TTFT caliente mismo prompt (s) |
+|---|---:|---:|---:|---:|
+| E2B | 3,436 | 3,718 | 0,196 | 0,243 |
+| E4B | 4,124 | 4,556 | 0,195 | 0,280 |
+| 26B | 6,893 | 8,143 | 0,194 | 0,574 |
+
+El prompt frío y su repetición literal caliente tienen 148 tokens. El runner estaba descargado al comenzar cada modelo, con la caché de páginas del SO en condiciones normales. Las cargas del 26B registradas en las tres campañas fueron 53,11 s (piloto), 26,35 s (campaña corta) y 6,89 s (repetida). La variación de la caché de archivos y las condiciones de carga no fueron controladas, por lo que estos tres tiempos se conservan como observaciones de estados distintos. No se aplicó ningún ajuste de inferencia entre las campañas.
+
+### Recursos, temperatura y calidad
+
+| Modelo | Pico VRAM (GiB) | Mín. RAM disponible (GiB) | Máx. CPU / GPU °C | Pico sensor PPT (W) | Máx. aumento swap por petición (MiB) | Calidad estricta |
+|---|---:|---:|---|---:|---:|---:|
+| E2B | 7,230 | 3,219 | 86,13 / 68 | 55,02 | 0 | 1/5 |
+| E4B | 9,648 | 2,965 | 86,13 / 67 | 55,06 | 0 | 1/5 |
+| 26B | 18,148 | 3,030 | 87,25 / 67 | 56,03 | 85,92 | 2/5 |
+
+Contadores globales del host (muestreo de ~250 ms). PPT procede del sensor de amdgpu, no de un medidor de consumo de pared. No hubo abortos por los umbrales de RAM, VRAM, temperatura o tiempo. Durante el 26B aumentó el swap, quedó un incremento residual de ~84 MiB tras la campaña (de ~125 MiB a ~208 MiB tras estabilizarse), con ~5,1 GiB de RAM disponible al final. El sensor DIMM pasó de 44,2 °C antes a 52,0 °C al terminar y mostraba `ALARM (HIGH)` en ambas lecturas (umbral anunciado 55 °C, crítico 85 °C). No se muestreó su pico durante la ejecución. Conviene incluir el sensor de DIMM en futuras campañas sostenidas y mantener la vigilancia térmica, sin cambiar las protecciones existentes.
+
+Las respuestas de los cinco casos de calidad fueron idénticas a las de la campaña corta. E2B y 26B extrajeron correctamente los datos JSON, pero con fences Markdown que incumplen el formato estricto. E4B devolvió el nombre equivocado en la extracción, y los tres devolvieron el RAG con fuente correcta dentro de fences. Solo el 26B resolvió el cálculo, ninguno acertó el trazado de código y los tres respondieron correctamente a la abstención RAG. No se generó razonamiento separado. El conjunto prueba cumplimiento de instrucciones, extracción y errores concretos, y requiere ampliación antes de usarlo como criterio general de calidad. La variación posterior de `think` y la salida estructurada `format` debe medirse por separado.
+
+### Conclusiones de fase 1 y decisiones
+
+- E2B es el perfil de mayor velocidad en estos ensayos, con 23,10–24,72 tok/s y ~7,23 GiB de VRAM. E4B queda en 11,91–12,87 tok/s con ~9,65 GiB de VRAM. El 26B queda en 11,49–13,59 tok/s con ~18,15 GiB de VRAM. Son tasas de generación de los grupos de rendimiento (medianas), no tasas extremo a extremo.
+- A 128 tokens de salida, al pasar de 157 a 2311 de entrada, la generación baja aproximadamente un 6,1% en E2B, 7,2% en E4B y 15,0% en 26B. El 26B genera ligeramente más rápido que E4B en contexto corto, pero su TTFT de 14,19 s a 2311 tokens es casi tres veces el del E4B (4,88 s). El tamaño de pesos, el coste del procesamiento de entrada y la latencia perceptible son factores importantes para el routing posterior.
+- La GPU utiliza ROCm con todas las capas offloaded. Durante el ensayo se comprobó capacidad de operar establemente a 4K con un solo modelo. Mantener el límite de presupuesto de memoria y no extrapolar la estabilidad a contextos mayores sin medición.
+- Al finalizar, `/api/ps` vacío. Aunque la última muestra de metadata aún marcó VRAM ocupada durante la liberación de buffers, el contador volvió posteriormente a 194,8 MiB, igual al inicio. Ollama, backend y Docker mantienen los mismos PID, OpenWebUI healthy y Qdrant activo, y todos los checks HTTP 200. No se modificaron servicios, modelos, configuración, drivers ni datos.
+- Los resultados de la referencia están listos para comparar con otra implementación. Siguiente incremento propuesto: inventariar toolchain y permisos GPU, elegir una revisión reproducible de llama.cpp con soporte de Gemma 4, construir de manera aislada y ensayar inicialmente un único GGUF con Vulkan y ROCm. Cualquier instalación o ajuste privilegiado se acordará previamente. Usar corpus, perfiles y límites de memoria existentes; añadir microbenchmarks y una comparación HTTP separada con estados de caché explícitos.
+
 ## 2026-12-21 (UTC) · Ejecutor de benchmarks y validación de fase 1
 
 **Estado:** ejecutor reproducible implementado y validado con una campaña corta real. Pendiente completar la campaña estadística 128/256 con tres o más repeticiones por combinación antes de seleccionar una configuración o runtime ganador.
