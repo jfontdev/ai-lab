@@ -20,6 +20,8 @@ Sostener inferencia local útil en la Radeon 890M con los 32 GB existentes, mant
 
 Rama sugerida `feat/inference-benchmarks`. Construir un ejecutor independiente del backend de producción, con resultados JSON/JSONL y una tabla derivada. Comenzar por los Gemma instalados sobre ROCm y repetir el piloto, sin cambios de configuración global.
 
+**Completada 2026-12-21:** [ejecutor y corpus](../benchmarks/README.md) disponibles, diez tests del cliente HTTP simulados y campañas de referencia de 30/30 y 75/75 peticiones en los tres Gemma. La última campaña contiene tres repeticiones por cada combinación de longitud de prompt y límite 128/256, 3983 muestras y estadísticas de dispersión. Consultar [PROGRESS.md](PROGRESS.md) para las conclusiones y datos brutos. Se amplían la calidad y el control explícito de caché durante las siguientes evaluaciones, ya que el runtime actual no informa del contador de tokens recuperados de caché.
+
 | Dimensión | Protocolo propuesto |
 |---|---|
 | Identidad | Fecha, hardware, kernel, Mesa, runtime/commit, dispositivo, digest/sha256 de pesos, formato, cuantización, plantilla y configuración efectiva |
@@ -38,6 +40,8 @@ Antes de cada ejecución, consultar el estado de los servicios, memoria y `/api/
 **Salida:** reproducir las métricas por comando documentado, guardar resultados identificados y obtener referencias estables sin afectar al servicio. [API de generación de Ollama](https://docs.ollama.com/api/generate).
 
 ## Fase 2 · Comparación de runtimes y modelos
+
+**Siguiente incremento:** verificar el entorno de compilación y permisos de GPU disponibles, fijar una revisión de llama.cpp compatible con Gemma 4 y preparar la comparación aislada. Tomar como referencia la campaña repetida de fase 1.
 
 Ramas sugeridas `feat/llama-cpp-benchmarks` y `experiment/model-evaluation`. Evaluar cuatro combinaciones con el mismo GGUF cuando sea técnicamente posible.
 
