@@ -1,0 +1,33 @@
+# AI Lab
+
+## Contexto del proyecto
+
+- Repositorio `jfontdev/ai-lab`, checkout de trabajo habitual `~/ai-stack` en el GEEKOM A9 Max.
+- Plataforma de inferencia local sobre Ubuntu Server 24.04 LTS, AMD Ryzen AI 9 HX 370, Radeon 890M (gfx1150), 32 GB DDR5-5600 compartidos y NVMe de 1 TB.
+- Stack actual: Ollama (ROCm integrado), OpenWebUI y Qdrant en Docker, backend Node.js/Express bajo systemd y aprovisionamiento Ansible.
+- La arquitectura original está descrita en `docs/ai-lab.md` (0.2.0). La evolución de Ansible llegó a 0.2.1. Consultar `docs/PROGRESS.md` para el estado medido y `docs/ROADMAP.md` para el orden de implementación.
+- Modelos de referencia instalados: `gemma4:e2b`, `gemma4:e4b`, `gemma4:26b`. El modelo de 26B tiene una referencia histórica aproximada de 10 tokens/s. Usar los tags, digests y mediciones del inventario actualizado para las comparaciones.
+
+## Restricciones operativas
+
+- Mantener los 32 GB actuales. La iGPU y la CPU comparten memoria física y ancho de banda. En la auditoría inicial amdgpu reportó 24 GiB de VRAM dedicada a la iGPU y Linux solo 7,4 GiB de RAM general. Comprobar estas cifras al inicio de cada campaña de pruebas.
+- Ejecutar un único modelo pesado a la vez. Comprobar `ollama ps` o `/api/ps`, actividad de los servicios y disponibilidad de memoria antes de cargar otro modelo. Coordinar las pruebas que puedan desplazar una sesión en uso.
+- Preservar el servicio existente y sus datos. No eliminar modelos, volúmenes o datos sin autorización. No cambiar drivers, BIOS, kernel ni configuración privilegiada sin aprobación del propietario.
+- Las pruebas de runtimes alternativos deben ejecutarse aisladas, sobre puertos distintos y con versiones identificadas. Antes de probar un modelo verificar arquitectura, licencia, artefactos, tamaño, versión mínima del runtime, memoria para pesos/KV/buffers y soporte de la GPU.
+- Trabajar en ramas independientes de `main`. El checkout actual también es el directorio desde el que se ejecuta el backend systemd; para cambios de código o pruebas usar un worktree/checkout aislado si es posible. El despliegue se trata explícitamente tras revisar la evidencia.
+- Proteger credenciales, claves API, configuración de usuarios y datos privados. En logs, inventarios y resultados incluir solo los campos necesarios, redactando secretos y datos sensibles.
+
+## Desarrollo y validación
+
+- `server.js` es el backend CommonJS actual. `package.json` define `npm start`; el `npm test` original es un placeholder. El backend escucha en el puerto 3000 y Ollama en 11434. OpenWebUI usa 8080 y Qdrant 6333.
+- Antes de optimizar, registrar versiones, modelo y digest, cuantización, tamaño y contexto real, backend de GPU, carga de sistema, condiciones de muestreo y métricas. Separar carga del modelo, prefill, TTFT, generación y latencia total. Las métricas de Ollama están en el registro NDJSON terminal y sus duraciones se expresan en nanosegundos.
+- Para comparar runtimes usar los mismos pesos cuando sea viable, prompts, plantillas, contexto, semillas, límite de salida y condiciones de caché. Repetir y conservar resultados brutos. Los números publicados por otros equipos sirven de referencia, no como mediciones propias.
+- Corregir el streaming y sus métricas con pruebas de fragmentación NDJSON/UTF-8, framing SSE, errores HTTP, desconexiones, backpressure, cancelación y concurrencia. Mantener `/health` y el contrato existente de `/chat` durante la transición; documentar cambios observables.
+- Validar Ansible en perfiles local y remoto con `--syntax-check` y, en un entorno de prueba, convergencia e idempotencia. Inventariar mounts, puertos y configuración efectiva antes de reconciliar recursos. Consultar `ansible/README.md` y `ansible/VERIFY.md`.
+
+## Continuidad entre sesiones
+
+1. Leer `docs/PROGRESS.md`, `docs/ROADMAP.md` y comprobar el estado de Git antes de editar.
+2. Elegir la siguiente fase o tarea acordada en el roadmap y confirmar las precondiciones del equipo mediante consultas de solo lectura.
+3. Implementar y validar incrementos pequeños. Actualizar el registro con fecha UTC, rama, cambios, comandos o parámetros reproducibles, resultados y cuestiones pendientes. Mantener separadas las mediciones locales, las fuentes externas y las hipótesis.
+4. Antes de un despliegue, documentar impacto, pruebas y recuperación de la versión anterior; respetar la aprobación necesaria para cambios privilegiados y la conservación de datos.
