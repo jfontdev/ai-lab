@@ -1,0 +1,10 @@
+load_backend: loaded RPC backend from /tmp/ai-lab-llama-runtime-18e1bd7/vulkan/llama-b13548/libggml-rpc.so
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon 890M Graphics (RADV GFX1150) (radv) | uma: 1 | rebar: 1 | fp16: 1 | bf16: 0 | fp8: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 1 | matrix cores: KHR_coopmat
+ggml_vulkan: codegen: on (shaderc)
+load_backend: loaded Vulkan backend from /tmp/ai-lab-llama-runtime-18e1bd7/vulkan/llama-b13548/libggml-vulkan.so
+load_backend: loaded CPU backend from /tmp/ai-lab-llama-runtime-18e1bd7/vulkan/llama-b13548/libggml-cpu-zen4.so
+llama-bench: benchmark 1/3: starting
+llama_model_load: error loading model: done_getting_tensors: wrong number of tensors; expected 1014, got 658
+llama_model_load_from_file_impl: failed to load model
+llama_bench: error: failed to load model '/usr/share/ollama/.ollama/models/blobs/sha256-7121486771cbfe218851513210c40b35dbdee93ab1ef43fe36283c883980f0df'
