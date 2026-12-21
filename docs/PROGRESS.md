@@ -1,0 +1,243 @@
+# AI Lab · Registro de progreso
+
+## 2026-12-21 (UTC) · Auditoría inicial y línea base
+
+**Estado:** fase 0 completada. Próximo incremento, fase 1 de [ROADMAP.md](ROADMAP.md), con benchmarks repetibles en una rama independiente. Las conclusiones son una fotografía del equipo en esta fecha.
+
+- Repositorio `jfontdev/ai-lab`, rama de partida `main`, commit `72012c79d39003f3eeef07ae746465425bbc8662` («Merge pull request #3 from jfontdev/fix/start_openwebui_container»). Árbol limpio al inicio, sincronizado con la referencia local `origin/main`; no se realizó fetch remoto. Rama creada `docs/local-inference-audit` sobre ese commit.
+- `docs/ai-lab.md` describe AI Lab 0.2.0; `ansible/CHANGELOG.md` declara Ansible 0.2.1. `package.json` tiene su versión propia, 1.0.0. No hay tags Git locales.
+- Cambios de esta sesión limitados a `AGENTS.md`, `docs/ROADMAP.md` y este registro en la rama de documentación. Se consultó el host sin sudo, se hicieron tres peticiones acotadas a los modelos existentes con `keep_alive: 0` y se validó sintaxis de Ansible. Sin despliegues, reinicios, descargas de pesos o cambios de configuración, drivers, firmware ni datos persistentes de los servicios.
+
+### Diagnóstico resumido
+
+1. **ROCm funciona.** Ollama 0.20.5 detecta la Radeon 890M como `gfx1150` y ha descargado todas las capas de los tres Gemma Q4_K_M probados a GPU. La referencia actual del 26B es 13,70 tokens/s de generación en un único ensayo de contexto 4K. TTFT de 56,02 s con runner frío, dominado por 53,11 s de carga. El histórico de ~10 tokens/s de `docs/ai-lab.md` carece de parámetros suficientes para comparar directamente.
+2. **Presupuesto de memoria restrictivo.** De los 32 GB físicos, el kernel expone solamente 7,37 GiB como RAM general. amdgpu reporta 24 GiB de VRAM dedicada a la iGPU y ~3,68 GiB de ventana GTT. La suma de presupuestos del runtime no representa RAM física adicional. El 26B en Q4 alcanzó 18,12 GiB de VRAM, con 3,37 GiB de RAM general disponible como mínimo en el muestreo. Cargar varios modelos o pesos Q8 grandes elevaría considerablemente el riesgo de presión de memoria.
+3. **Vulkan pendiente de ejecución real.** RADV y el backend Vulkan de Ollama están presentes, pero Ollama tiene Vulkan desactivado; la enumeración con el usuario actual falla y no hay SDK ROCm de sistema ni binarios `llama-*` disponibles en PATH. Resolver acceso y dependencias con aprobación antes de la comparación.
+4. **Cuellos de botella a cuantificar.** Carga en frío y prefill (especialmente 26B) ya aparecen en el piloto. La GPU comparte DRAM con CPU y el ancho de banda probable de DDR5 limita la generación, pero no se midió ancho de banda, frecuencia sostenida ni throttling; deben validarse estas hipótesis. Las arquitecturas MoE, densas y con capas repetidas pueden tener costes muy diferentes para un mismo tamaño de pesos.
+5. **Drift operativo.** La configuración actual de Ollama, los mounts y la red de OpenWebUI, los puertos de Qdrant y Node difieren de los roles o la documentación. Es prioritario inventariar y reconciliar antes de ejecutar el playbook contra producción; un mount distinto puede hacer que OpenWebUI arranque con un directorio de datos vacío.
+6. **Backend y red.** El proxy tiene bugs de framing, métricas y cancelación, y selecciona Llama 3 independientemente de la política Gemma. Los cuatro endpoints escuchan en interfaces amplias; deben acordarse las redes/clientes legítimos antes de restringir el acceso.
+
+### Hardware y sistema operativo
+
+Mediciones de reposo sobre las 15:13 UTC, uptime de unos 12 minutos, carga media 0,06 / 0,12 / 0,16. GB y GiB se mantienen diferenciados (los tamaños de catálogo pesan en GB decimales; la memoria del kernel en GiB).
+
+| Componente | Evidencia local |
+|---|---|
+| Equipo | DMI GEEKOM A9 Max, BIOS 0.22 |
+| CPU | AMD Ryzen AI 9 HX 370, 12 núcleos / 24 hilos, AVX2 y AVX-512, boost habilitado, gobernador `performance` |
+| GPU | PCI `1002:150e`, `c6:00.0`, driver `amdgpu`, Radeon 890M `gfx1150` según Ollama |
+| Memoria física | 32 GB DDR5-5600 según propietario; velocidad/timings y ajustes de BIOS no consultados directamente |
+| RAM del SO | `MemTotal=7726736 kB` (7,37 GiB), `MemAvailable=5362572 kB` (5,11 GiB) |
+| Swap | `/swap.img`, 4 GiB; 8 KiB usados antes de pruebas |
+| VRAM amdgpu | `mem_info_vram_total=25769803776` bytes (24 GiB), `mem_info_vis_vram_total` igual, 194,8 MiB en uso en reposo |
+| GTT amdgpu | 3956088832 bytes (~3,68 GiB), ~46,6 MiB utilizados en reposo |
+| VRAM ROCm/Ollama | Al iniciar informó 27,7 GiB totales y 27,5 GiB disponibles; coincide aproximadamente con VRAM dedicada + GTT del driver. Usar ambos orígenes para medir y evitar interpretar el total ROCm como memoria dedicada adicional. |
+| Gestión de energía GPU | `power_dpm_force_performance_level=auto`, `gpu_busy_percent=0` en reposo |
+| Disco | NVMe WPBSN4M8-1TGP, 953,9 GiB, raíz ext4 sobre LVM 936 GiB, 666 GiB libres, 26% ocupado |
+| SO/kernel | Ubuntu 24.04.4 LTS, `6.17.0-1023-oem` x86_64 |
+| Firmware | paquete `linux-firmware` 20240318.git3b128b60-0ubuntu2.27 |
+| GPU userspace | `libdrm-amdgpu1` 2.4.125-1ubuntu0.1~24.04.1; Mesa Vulkan 25.2.8-0ubuntu0.24.04.1, libvulkan1 1.3.275.0-1build1; ICD RADV anuncia API 1.4.318 |
+| Temperaturas en reposo | CPU Tctl 41,5 °C; GPU edge 38 °C; SSD 42,9 °C; DIMM medido 43 °C; GPU PPT 6 W |
+
+La reserva visible de VRAM es consistente con una gran asignación de UMA a la iGPU. Su origen exacto en BIOS o firmware no se verificó. Alterar esta asignación exige aprobación y una evaluación específica; por ahora es posible trabajar dentro del presupuesto actual.
+
+### GPU, runtimes y Ollama
+
+- El usuario de systemd `ollama` pertenece a `video` y `render`; existen `/dev/kfd` y `/dev/dri/renderD128`. El usuario interactivo `jordi` no pertenece a dichos grupos y la comprobación de acceso efectivo de lectura/escritura a ambos dispositivos falló.
+- El log de arranque de Ollama detectó `library=ROCm compute=gfx1150`, `driver=70226.1`, `type=iGPU`, `VMM: no`, y `/usr/local/lib/ollama/rocm/libggml-hip.so`. El warmup E4B registró `offloaded 43/43 layers to GPU`. La matriz de AMD también incluye el HX 370/gfx1150 en ROCm 7.2.1; verificar los requisitos de OS/kernel y SDK para una instalación independiente. [Matriz AMD](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/compatibility/compatibilityryz/native_linux/native_linux_compatibility.html).
+- `/usr/local/lib/ollama/vulkan/libggml-vulkan.so`, loader Vulkan y `/usr/share/vulkan/icd.d/radeon_icd.json` existen. El log de Ollama indica `OLLAMA_VULKAN=false` (soporte experimental deshabilitado en esta versión). Se probó el ICD RADV desde el usuario de la sesión a través de `ctypes` llamando a `vkCreateInstance` (éxito, 0) y `vkEnumeratePhysicalDevices` (error -3, 0 dispositivos). La causa candidata son los permisos de dispositivo ya observados. No se ha comprobado Vulkan bajo la identidad del servicio ni se ha probado inferencia con Vulkan. [Documentación de GPU de Ollama](https://docs.ollama.com/gpu).
+- `rocminfo`, `rocm-smi`, `amd-smi`, `vulkaninfo`, `llama-cli`, `llama-bench`, `llama-server` no están en PATH y `/opt/rocm` no existe; no se detectó instalación de paquetes ROCm independiente. Las bibliotecas embebidas de Ollama sí funcionan. Verificar toolchain/SDK antes de intentar compilar llama.cpp.
+
+Configuración efectiva de Ollama 0.20.5, extraída con valores permitidos de systemd y del log de arranque (no se reproducen otros valores de entorno).
+
+| Parámetro | Valor observado |
+|---|---|
+| Unidad | `/etc/systemd/system/ollama.service`, drop-in `/etc/systemd/system/ollama.service.d/override.conf` |
+| `OLLAMA_HOST` | `0.0.0.0:11434` |
+| `OLLAMA_MODELS` | `/usr/share/ollama/.ollama/models` |
+| `OLLAMA_NUM_PARALLEL` / `OLLAMA_MAX_QUEUE` | 1 / 512 |
+| `OLLAMA_MAX_LOADED_MODELS` | 0 (automático) |
+| `OLLAMA_CONTEXT_LENGTH` | 0 (automático); log `default_num_ctx=32768` por VRAM detectada |
+| `OLLAMA_KEEP_ALIVE` | 5m |
+| `OLLAMA_FLASH_ATTENTION` / `OLLAMA_KV_CACHE_TYPE` | false / vacío (default del runtime) |
+| `OLLAMA_GPU_OVERHEAD` | 0 B |
+| `OLLAMA_VULKAN` | false |
+| Warmup | Unidad enabled; oneshot `Result=success`, 15:00:44–15:01:39 UTC; inactiva al terminar; descargó el E4B al expirar el keep-alive |
+
+El contexto por defecto de 32K es un coste potencial de KV/buffers elevado. Durante el warmup E4B se registró KV de 692 MiB, mientras que en el piloto con 4K fue de 224 MiB; el 26B a 4K usó 880 MiB de KV. Medir contexto, tiempo y memoria antes de fijar valores globales o habilitar flash attention/KV cuantizada. El tamaño de la KV depende de la arquitectura, los tipos de datos y el contexto, entre otros parámetros.
+
+### Inventario de modelos instalados
+
+Consulta local `GET /api/tags` y `ollama list`. Se conservan todos los tags. Las filas de Qwen3.6 tienen el mismo digest de manifiesto (dos nombres del mismo contenido); no se presupone espacio duplicado en disco. Todos figuran como GGUF. Las tres variantes Gemma constituyen el control de referencia. El identificador completo se recoge en el bloque siguiente.
+
+| Tag | Tamaño (GB) | Parámetros API | Cuantización |
+|---|---:|---|---|
+| `gemma4:e2b` | 7,162 | 5,1B | Q4_K_M |
+| `gemma4:e4b` | 9,608 | 8,0B | Q4_K_M |
+| `gemma4:26b` | 17,988 | 25,8B | Q4_K_M |
+| `llama3:latest` | 4,661 | 8,0B | Q4_0 |
+| `gemma-4-26B-A4B-it-Q8_0.gguf:latest` | 26,860 | 25,2B | Q8_0 |
+| `Qwen3.6-35B-A3B-Q8_0:latest` y `Qwen3.6-35B-A3B-Q8_0.gguf:latest` | 36,903 | 34,7B | Q8_0 |
+
+```text
+gemma4:e2b 7fbdbf8f5e45a75bb122155ed546e765b4d9c53a1285f62fd9f506baa1c5a47e
+gemma4:e4b c6eb396dbd5992bbe3f5cdb947e8bbc0ee413d7c17e2beaae69f5d569cf982eb
+gemma4:26b 5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251
+llama3:latest 365c0bd3c000a25d28ddbf732fe1c6add414de7275464c4e4d1c3b5fcb5d8ad1
+gemma-4-26B-A4B-it-Q8_0.gguf:latest 3cbb80331b2b3e415765e1a19f252df869f5b6c915fa950117fcb5c3b862551a
+Qwen3.6-35B-A3B-Q8_0:latest / .gguf:latest 7bb56d98eef3c6a81193152b683333eef444a2cb46af9e6d9ca92ba8961890ed
+```
+
+`gemma4:26b` es el tag real de la variante MoE documentada como `gemma4:26b-moe`. Los conteos de parámetros de Ollama para E2B/E4B proceden del artefacto (la denominación de Gemma utiliza parámetros efectivos). Los modelos Q8 pesados se posponen y permanecen instalados; el Qwen3.6 Q8 supera por sí solo la RAM física nominal y el Gemma Q8 queda por encima de los 24 GiB de VRAM dedicada.
+
+### Prueba piloto de rendimiento local (15:17–15:19 UTC)
+
+Ollama existente, API directa `/api/generate`, ROCm, contexto por solicitud 4096, temperatura 0, semilla 42, razonamiento desactivado (`think: false`), límite 96 tokens, `stream: true`, `keep_alive: 0`. Un ensayo por modelo en orden E2B, E4B, 26B. `/api/ps` estaba vacío inicialmente y se comprobó vacío entre ensayos; el runner se descargó al final de cada solicitud. La caché del SO está en su estado normal y no se controló. Sin peticiones concurrentes propias. El cliente leyó NDJSON por líneas con reloj monotónico, registró los datos del último registro y tomó muestras de RAM, swap, VRAM/GTT, ocupación y temperaturas cada 250 ms a través de sysfs. Se comprobó el margen de memoria al arrancar y se dejó prevista la interrupción durante streaming si RAM disponible baja de 1 GiB, el swap aumenta más de 256 MiB desde el inicio del ensayo o temperatura muestreada llega a 90 °C. Son límites utilizados para esta prueba breve, no ajustes persistentes.
+
+Prompt exacto, compartido por los tres modelos:
+
+> Explica en español, en tres párrafos breves, cómo funciona la memoria compartida de una GPU integrada y cómo afecta a la inferencia de modelos de lenguaje. Incluye un ejemplo concreto.
+
+| Modelo | Prefill tok/s | Generación tok/s | Carga (s) | TTFT visible (s) | Total cliente (s) | Capas GPU |
+|---|---:|---:|---:|---:|---:|---|
+| E2B | 100,21 | 24,81 | 12,55 | 13,14 | 17,04 | 36/36 |
+| E4B | 48,37 | 12,91 | 14,22 | 15,32 | 22,79 | 43/43 |
+| 26B | 19,35 | 13,70 | 53,11 | 56,02 | 62,76 | 31/31 |
+
+Los tres contaron 49 tokens de prompt y 96 de salida, terminaron por `length` y no emitieron tokens de razonamiento en campo separado. TTFT de primer fragmento generado y de primer fragmento visible coinciden. No se puntuaron las respuestas truncadas ni se midió rendimiento de calidad o a contexto largo. El 26B resulta ligeramente más rápido que E4B en esta generación concreta; no permite concluir que siempre lo sea.
+
+Campos brutos del registro terminal (duraciones en ns), para que sean verificables las tasas calculadas:
+
+| Modelo | `total_duration` | `load_duration` | `prompt_eval_count` | `prompt_eval_duration` | `eval_count` | `eval_duration` |
+|---|---:|---:|---:|---:|---:|---:|
+| E2B | 17033245158 | 12547951180 | 49 | 488964763 | 96 | 3869252540 |
+| E4B | 22785263082 | 14217229864 | 49 | 1012941536 | 96 | 7434790059 |
+| 26B | 62759569873 | 53111957350 | 49 | 2532745324 | 96 | 7005718132 |
+
+| Modelo | Pico VRAM (GiB) | Pico GTT (GiB) | RAM disponible inicio / mínimo (GiB) | Aumento máx. swap (MiB) | GPU ocupación pico | CPU / GPU °C máx. | Muestras |
+|---|---:|---:|---|---:|---:|---|---:|
+| E2B | 7,229 | 0,051 | 5,108 / 3,550 | 124,039 | 97% | 72,13 / 56 | 68 |
+| E4B | 9,647 | 0,051 | 5,140 / 3,310 | 0 | 99% | 81,38 / 59 | 91 |
+| 26B | 18,121 | 0,051 | 5,134 / 3,371 | 0 | 99% | 80,00 / 59 | 250 |
+
+Los picos son muestras globales del host (incluido consumo de fondo), no memoria exclusiva del proceso. Después del E2B subió el uso de swap y al terminar quedaban 123 MiB en uso frente a 8 KiB iniciales; RAM disponible volvió a 5,1 GiB. Las temperaturas corresponden a ejecuciones cortas, insuficientes para diagnosticar límites térmicos sostenidos. El log de asignación de Ollama reportó 7,2 / 9,8 / 18,4 GiB de memoria total (incluye buffers CPU/GPU) y KV de 72 / 224 / 880 MiB respectivamente. En el 26B, 16,6 GiB de pesos en GPU, 667,5 MiB en CPU y 188,1 MiB de compute graph GPU.
+
+Para repetir una petición individual con los parámetros exactos, usar este cuerpo (modificar únicamente el tag para los otros dos ensayos), comprobando antes `ollama ps` vacío y memoria disponible. El benchmark completo de fase 1 automatizará el muestreo, guardará los registros brutos y distinguirá frío/caliente. El comando siguiente expone la respuesta y los datos terminales del runtime; TTFT requiere medir el primer registro con contenido mediante reloj monotónico desde antes del envío.
+
+```bash
+curl --fail-with-body --no-buffer --max-time 120 \
+  http://127.0.0.1:11434/api/generate \
+  -H 'Content-Type: application/json' \
+  --data '{"model":"gemma4:26b","prompt":"Explica en español, en tres párrafos breves, cómo funciona la memoria compartida de una GPU integrada y cómo afecta a la inferencia de modelos de lenguaje. Incluye un ejemplo concreto.","stream":true,"think":false,"keep_alive":0,"options":{"num_ctx":4096,"num_predict":96,"temperature":0,"seed":42}}'
+```
+
+La comparación con los ~10 tok/s históricos y con los resultados de terceros queda condicionada a la igualdad de parámetros, estados de caché y hardware. [Campos y unidades de la API Ollama](https://docs.ollama.com/api/generate).
+
+### Disponibilidad de los candidatos recientes (consulta externa de 2026-12-21)
+
+Los tamaños son los publicados de archivos o tags (GB decimales), no el consumo medido de RAM/VRAM durante inferencia. Todos los candidatos requieren seleccionar una versión concreta de runtime, cuantización, plantilla e identidad del artefacto. Ollama instalado 0.20.5 precede a los lanzamientos de noviembre/diciembre de 2026; para nuevos formatos el soporte en el registro actual no acredita compatibilidad con el binario local. Ninguno de los candidatos nuevos se descargó ni ejecutó.
+
+| Modelo | Artefacto y requisitos verificados | Evaluación inicial para el A9 Max |
+|---|---|---|
+| Gemma 4 | Tags `gemma4:e2b`, `gemma4:e4b` y `gemma4:26b` disponibles y operativos; ver mediciones. [Biblioteca Ollama](https://ollama.com/library/gemma4) | Prioridad 0. Referencia Q4_K_M. |
+| MiniCPM5 | OpenBMB `MiniCPM5-15B-A2.5B` MoE (15B totales, 2,5B activos). GGUF oficial Q4_K_M 9,12 GB, Q8_0 16 GB y BF16 30 GB. El proveedor indica llama.cpp b12847 o posterior y documenta Ollama; hay builds LCO específicas de llama.cpp-omni que requieren ese fork. También variantes 1B/2B. [Tarjeta del modelo](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B), [GGUF oficial y requisitos](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-GGUF), [archivos](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-GGUF/tree/main) | Prioridad alta. Q4 estándar tiene margen según tamaño; comenzar con 4K de contexto y b12847+ fijado, verificar HIP/Vulkan y la versión mínima de Ollama si se usa. |
+| Inkling 2 Mini | Thinking Machines Lab, MoE de ~26B con capas repetidas; checkpoint original ~20 GB, mezcla NVFP4/MXFP8. Su proveedor indica soporte de DGX Spark y Apple Silicon de ≥32 GB, recomienda ≥32 GB VRAM en otras plataformas. Tag `inkling-2-mini` de 19–20 GB; Unsloth publica GGUF UD-Q4_K_M de 16,6 GB para llama.cpp. [Modelo original](https://huggingface.co/thinkingmachines/Inkling-2-Mini), [GGUF](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/tree/main), [tags Ollama](https://ollama.com/library/inkling-2-mini/tags) | Probar GGUF Q4 con contexto corto y soporte explícito de arquitectura looped en una revisión fijada. Original/subvariantes con formatos especializados requieren verificar kernels en AMD. Velocidad y huella reales desconocidas. |
+| Muse Glimmer 1.5 | Meta, denso 30B multimodal publicado 18-12-2026. Oficial GGUF INT4 de texto 15,7 GB, proyector 1,7 GB, draft DFlash2 1,9 GB; BF16 59,6 GB. Tag `muse-glimmer-1.5:30b` ~19 GB, la documentación indica 24 GB GPU o 32 GB Mac para versión cuantizada. [Meta, artefactos](https://dev.meta.ai/docs/muse-glimmer/get-the-model), [GGUF](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF), [Ollama](https://ollama.com/library/muse-glimmer-1.5) | Candidato viable por tamaño de texto, con competencia por la memoria física; ensayar primero sin visión/draft. Compatibilidad con la iGPU y versión Ollama local pendiente; 24 GB de una GPU dedicada no equivalen a su UMA. |
+| Qwen4 35B-A3B | Qwen publicó el modelo el 04-12-2026; ~35B principales, ~3,8B activos y ~20,5B adicionales PLE (aprox. 56B totales). GGUF compatible con versiones recientes de llama.cpp. `qwen4:35b-a3b-q4_K_M` 37 GB; BF16 114 GB. En Unsloth UD-Q4_K_M 35,2 GB, UD-Q2_K_XL 27,7 GB e IQ2_M 26,6 GB en dos partes. [Qwen](https://huggingface.co/Qwen/Qwen4-35B-A3B), [arquitectura HF](https://huggingface.co/blog/qwen4), [Ollama](https://ollama.com/library/qwen4/tags), [UD-Q2_K_XL](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-Q2_K_XL), [UD-IQ2_M](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ2_M) | Q4 excede la memoria física y Q2 de ejemplo ya supera la VRAM dedicada sin KV/buffers. Posponer hasta verificar cuantización más pequeña o estrategia de embeddings/offload que conserve margen para SO y servicios. El menor número de parámetros activos no evita almacenar los pesos y puede existir coste de lectura de memoria. El Qwen3.6 local es otra arquitectura/versión. |
+
+En la próxima fase comprobar revisión/sha256 de cada archivo y soporte del backend elegido, sin instalar modelos que no superen la estimación conservadora de memoria. No extrapolar cifras de calidad publicadas al contexto, hardware o cuantización local.
+
+### Servicios, versiones y diferencias con Ansible
+
+| Servicio | Estado real y contraste |
+|---|---|
+| Ollama | systemd active/enabled, PID 1353 en toda la auditoría. 11434 expuesto en todas las interfaces, drop-in efectivo para `OLLAMA_HOST`, roles solo copian unidad base sin representar este ajuste o grupos GPU explícitos. API `/api/version` 200. |
+| OpenWebUI | Contenedor `open-webui` healthy, `ghcr.io/open-webui/open-webui:main`, política `unless-stopped`, **red host**, `OLLAMA_BASE_URL=http://127.0.0.1:11434`, 8080 en todas las interfaces, volumen **nombrado `open-webui`** montado en `/app/backend/data`. Rol declara red bridge con publicación 8080 y `host-gateway`, bind `openwebui_data/` (no coincide). Reconciliar una vez inventariado y protegido el volumen real. `/health` 200. La etiqueta de versión de la imagen es `main`; no se determinó versión semántica. |
+| Qdrant | Contenedor activo `qdrant/qdrant` (tag implícito latest), v1.17.1 vía `GET /`, red bridge, `6333:6333` host IPv4/IPv6; 6334 declarado en contenedor sin publicación. Rol declara 6333/6334 publicados. Bind real `~/ai-stack/qdrant_storage:/qdrant/storage`, política `unless-stopped`. GET `/` y `/collections` 200 sin credenciales; no se registró el contenido de colecciones. |
+| Backend | `ai-backend.service` active/enabled, PID 2166 durante auditoría; `/usr/bin/node ~/ai-stack/server.js`, working directory del repositorio, `NODE_ENV=production` sin `OLLAMA_MODEL` en entorno efectivo consultado. El template sí declara esa variable. 3000 en todas las interfaces, `/health` 200. |
+| Node.js | `/usr/bin/node` v20.20.2 (servicio), distinto de v22.22.3 en PATH interactivo y versión 22.x prevista por Ansible. Express `^5.2.1` declarado. |
+| Docker / Ansible | Docker 29.5.2; Ansible core 2.16.3, colecciones `community.docker` 3.7.0, `community.general` 8.3.0, `ansible.posix` 1.5.4. |
+
+IDs de imágenes activos (locales, diferentes de un digest de manifiesto remoto):
+
+- OpenWebUI `sha256:b8095f79a6a8ffad8f830bdacc9b5b0aef805689b31bca0b065cc2424d3cfaeb`.
+- Qdrant `sha256:94728574965d17c6485dd361aa3c0818b325b9016dac5ea6afec7b4b2700865f`.
+
+Los listeners de Ollama, backend, OpenWebUI y Qdrant son accesibles en el ámbito de las interfaces donde escuchan, sujeto a firewall/red. Solo se comprobaron endpoints locales; Qdrant permite listar colecciones sin credenciales desde loopback, y Ollama permite consultar tags y generar texto. Quedan por verificar el alcance externo, la autenticación de otras operaciones Qdrant y la configuración efectiva de usuarios de OpenWebUI. En el código del backend no hay autenticación. La configuración de red debe preservar el acceso de la LAN y los clientes legítimos acordados con el propietario.
+
+### Backend · auditoría estática
+
+Revisión de `server.js` y `package.json`, sin modificar el backend ni hacer peticiones al endpoint de inferencia del proxy. El `/health` funciona, pero solo informa de la vida del proceso.
+
+| Prioridad | Hallazgo | Consecuencia |
+|---|---|---|
+| Alta | `chunk.split('\n')` sobre cada bloque de red; `JSON.parse` dentro de `catch` vacío; no se conserva registro parcial ni se hace flush final de decoder | Se pierden registros NDJSON, incluso la línea terminal; el cliente puede recibir texto incompleto o quedar esperando indefinidamente. |
+| Alta | Escribe contenido directo como `data: ${json.response}`; uso de `\\n` literal en el cierre de métricas, error y `[DONE]` | El contenido multilínea y los delimitadores pueden romper el framing SSE; las métricas y la terminación no tienen formato de evento consistente. |
+| Alta | `tokenCount++` al recibir un campo `response` y divide por latencia total (incluida carga/prefill) | Fragmentos de transporte no equivalen a tokens del modelo; tasa incorrecta y sin TTFT. Usar `eval_count`, `eval_duration`, campos de prefill/carga y medición monotónica del cliente. |
+| Alta | Modelo `llama3` y URL hardcodeados, aunque Ansible intenta elegir `OLLAMA_MODEL=gemma4:e4b` | La carga de `/chat` difiere del perfil de referencia, de OpenWebUI y de la intención del playbook. |
+| Alta | Sin comprobar `ollamaResponse.ok`, cuerpo nulo, errores NDJSON o EOF prematuro; headers SSE se establecen antes de comprobar upstream | Errores difíciles de recuperar, posible falta de cierre de respuesta o status incorrecto. |
+| Alta | Sin `AbortController`, timeout ni manejadores de cierre del cliente; sin backpressure/gestión de `res.write()` | Trabajo y memoria retenidos con desconexiones o consumidores lentos. |
+| Alta | Sin admisión, cola acotada o coordinación de requests/modelos en el gateway | Saturación y competencia por memoria/caché. `OLLAMA_NUM_PARALLEL=1` limita paralelismo de runner, no la carga admitida por el gateway o residentes de modelos distintos. |
+| Media | `fullText` crece durante el stream sin uso; validación del prompt solo por truthiness; no hay límites de negocio ni API auth | Consumo innecesario, entradas inválidas y acceso dependiente de la protección de red. |
+| Media | `npm test` termina con error placeholder; sin pruebas reales ni contrato SSE explícito | Es necesario fijar la compatibilidad de `/chat` con tests antes de cambiar el protocolo y migrar JavaScript a TypeScript. |
+
+### Ansible · auditoría estática y validación
+
+- `ansible-playbook --syntax-check` pasó en los perfiles remoto y local, con las colecciones instaladas. `ansible-inventory -i inventory.local.yml --graph` mostró grupo `ai_lab` con `localhost`. No se evaluó convergencia/idempotencia real, ni se contactó el inventario remoto.
+- `roles/docker/tasks/main.yml` usa `latest` y `main` flotantes, las colecciones tienen mínimos abiertos, y el instalador Ollama procede de URL sin pin de versión/checksum. `docker_pull_images` está declarado pero no se utiliza en las tareas. Configuración de red/volúmenes divergente. Un `docker_container` puede recrear el contenedor si se reconcilian esas diferencias.
+- `roles/docker/defaults/main.yml` contiene un valor literal no vacío para la clave de OpenWebUI, versionado. Su validez/uso real no se verificó; se omitió el valor. La tarea pasa `WEBUI_SECRET_KEY` sin `no_log`; migrar valores de despliegue a secretos protegidos y evaluar rotación de sesiones.
+- `roles/backend/tasks/main.yml` ejecuta `npm ci --omit=dev` sin condición de cambios, siempre notifica restart, y en modo remoto sigue `main`. El repo activo es el working directory del servicio. En modo local se omite checkout y se reutiliza el árbol local, pero no se detectan cambios realistas de dependencias ni se aísla el despliegue. Los handlers se declaran con restart antes de daemon-reload, por lo que corresponde ordenar su ejecución.
+- `roles/ollama/tasks/main.yml` copia la unidad y notifica solo daemon-reload; el cambio de unidad por sí mismo no notifica restart. `ollama_warmup_enabled=false` no deshabilita una unidad ya habilitada. Pulls opcionales ignoran fallos (`failed_when: false`) y marcan `changed_when: false`. Warmup hardcodeado E4B, `sleep 5` y curl sin `--fail`/timeout; comprueba completar proceso, no respuesta válida. El rol no representa los ajustes GPU actualmente efectivos.
+- En `roles/base`, hay dos refrescos de apt (el segundo incondicional), URL de repositorios y Node sin versiones reproducibles, y se establece `0755` en el home del usuario. Revisar identidad de servicio y modo de archivos, conservar los accesos legítimos. `ansible/roles/ssh` sobreescribe todo `.ssh/config` y desactiva host key checking en plantilla y configs de Ansible; gestionar solo la entrada propia y verificar huellas del host.
+- `.gitignore` ignora `qdrant_storage/` y `open-webui/`, pero no `openwebui_data/` propuesta por el rol. Evitar seguimiento accidental de datos y secretos. `health.sh` trunca respuestas y no valida todos los códigos de salida; `logs.sh` muestra logs completos recientes, revisar antes de compartir. Ambos pueden mejorar con checks por endpoint y filtrado de campos sensibles.
+
+### Reproducción de las consultas y estado al cerrar la sesión
+
+Consultas útiles (desde el host, sin elevar permisos):
+
+```bash
+git status --short --branch
+git log -1 --oneline
+cat /etc/os-release
+uname -srmo
+lscpu
+free -h
+swapon --show
+df -hT /
+lsblk -e7 -o NAME,SIZE,TYPE,FSTYPE,ROTA,MODEL
+lspci -nnk
+id ollama
+ls -l /dev/kfd /dev/dri
+cat /sys/class/drm/card0/device/mem_info_{vram,gtt}_{total,used}
+sensors
+ollama --version
+ollama list
+ollama ps
+systemctl show ollama ai-backend docker ollama-warmup -p Id -p ActiveState -p SubState -p MainPID -p UnitFileState -p FragmentPath -p DropInPaths
+docker ps --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'
+docker inspect --format '{{.Name}} {{.HostConfig.NetworkMode}} {{range .Mounts}}{{.Type}}:{{.Source}} -> {{.Destination}}; {{end}}' open-webui qdrant
+ss -lnt
+curl -fsS http://127.0.0.1:11434/api/version
+curl -fsS http://127.0.0.1:11434/api/tags
+curl -fsS http://127.0.0.1:11434/api/ps
+curl -fsS http://127.0.0.1:3000/health
+curl -fsS http://127.0.0.1:6333/
+curl -fsS http://127.0.0.1:8080/health
+```
+
+Para evidencias de GPU, consultar el journal de Ollama por patrones específicos `inference compute`, `offloaded [0-9]+/[0-9]+ layers`, `model weights`, `kv cache`, evitando volcar el entorno o conversaciones. Para Ansible, desde `ansible/`:
+
+```bash
+ANSIBLE_BECOME_ASK_PASS=False ansible-playbook -i inventory.ini playbook.yml --syntax-check
+ANSIBLE_CONFIG=ansible.local.cfg ANSIBLE_BECOME_ASK_PASS=False ansible-playbook playbook.yml --syntax-check
+ANSIBLE_CONFIG=ansible.local.cfg ansible-inventory -i inventory.local.yml --graph
+```
+
+Al cerrar, Ollama, backend y Docker seguían activos; PIDs de Ollama y backend iguales a los iniciales. OpenWebUI healthy y Qdrant activo, mismos contenedores, los cuatro checks HTTP daban 200, y `/api/ps` volvió a estar vacío. Los pilotos no cambiaron configuración de Ollama; el uso de swap residual descrito fue un efecto temporal de cargar modelos, sin borrar cachés del sistema. El repositorio de servicio conserva el código original de `main` en esta rama documental.
+
+### Pendientes para la siguiente sesión
+
+- Instrumentar y ejecutar la fase 1 con runs de carga fría/caliente, varias repeticiones, prompts de distinta longitud, resultados brutos y calidad. Medir ancho de banda o frecuencias cuando haya herramienta adecuada y efectos térmicos sostenidos antes de atribuir un cuello de botella a memoria o temperatura.
+- Preparar llama.cpp en entorno aislado con revisiones fijadas, validar acceso GPU del usuario y SDK dependiente de hardware. Solicitar aprobación si se necesitan paquetes, cambios de grupos o configuración privilegiada. Comparar Ollama/llama.cpp ROCm y Vulkan con igualdad de condiciones.
+- Verificar compatibilidad exacta de cada candidato con revisiones backend GPU y artefactos disponibles, cuantización y presupuesto de memoria antes de realizar downloads. No se han determinado aún las versiones mínimas de Ollama para los nuevos modelos, ni se han realizado inferencias con ellos.
+- Reproducir la auditoría estática del backend con upstream simulado y resolver sus problemas de streaming y métricas en rama aislada. Revisar drift Ansible, protección de secretos y puertos antes de planificar un despliegue.
