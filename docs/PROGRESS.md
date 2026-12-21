@@ -1,5 +1,42 @@
 # AI Lab · Registro de progreso
 
+## 2026-12-21 (UTC) · Ejecutor de benchmarks y validación de fase 1
+
+**Estado:** ejecutor reproducible implementado y validado con una campaña corta real. Pendiente completar la campaña estadística 128/256 con tres o más repeticiones por combinación antes de seleccionar una configuración o runtime ganador.
+
+- Auditoría anterior guardada en commit local `1ea1e3dde18d4bf73c370033a26976f44e31523b`, rama `docs/local-inference-audit`. Desarrollo y pruebas en rama `feat/inference-benchmarks`, worktree `/tmp/ai-lab-inference-benchmarks` aislado de `~/ai-stack`, que sigue siendo el directorio del servicio de producción.
+- Nuevo [ejecutor Python](../benchmarks/run.py), [corpus versionado](../benchmarks/cases.json), [instrucciones](../benchmarks/README.md) y [tests](../benchmarks/test_run.py). Dependencias Python estándar, sin instalaciones, descargas de modelos o cambios de servicios. El ejecutor mide NDJSON con reloj monotónico y registro terminal, watchdog de memoria/temperatura/tiempo/carga durante la petición, estado de residencia, resultados JSONL y CSV, y mediana/dispersión por grupo. Pasaron diez tests del cliente simulado que cubren fragmentación UTF-8/NDJSON, errores, ausencia de cierre, timeout/abortos antes de headers, competencia de modelos, retención y scoring.
+- Campaña real de 15:46:03 a 15:50:09 UTC (unos 247 s). Ollama 0.20.5, ROCm, contexto 4096, temperatura 0, semilla 42, `think: false`, 128 tokens máximos, una repetición por combinación. Secuencia por modelo: carga fría, repetición literal caliente, tres prompts variados de longitud objetivo 128/512/2048, cinco casos de calidad. Total 30/30 peticiones completadas, 991 muestras de recursos. Se verificó `offloaded 36/36`, `43/43` y `31/31` capas a GPU para E2B, E4B y 26B respectivamente en el journal de la sesión.
+- Datos conservados en [metadata.json](../benchmarks/baselines/2026-12-21-quick/metadata.json), [requests.jsonl](../benchmarks/baselines/2026-12-21-quick/requests.jsonl), [samples.jsonl](../benchmarks/baselines/2026-12-21-quick/samples.jsonl), [summary.csv](../benchmarks/baselines/2026-12-21-quick/summary.csv) y [groups.json](../benchmarks/baselines/2026-12-21-quick/groups.json). Las huellas de código y corpus verificadas coinciden con los archivos del ejecutor. El commit base registrado en metadata antecede a la implementación, la identidad exacta del ejecutor se verifica con su SHA-256 `ff720e6fee5b1238ae8c061c06c4094e0f563e2cea0729b13b4d3e316ef346be`.
+
+### Resultados de la campaña corta
+
+Tasas de generación y latencias de una única petición en cada condición. El prompt frío y su repetición caliente tienen 148 tokens según el runtime. Los tres casos variados tienen 157, 582 y 2311 tokens respectivamente para los tres modelos. El runtime emitió 128 tokens y `done_reason=length` en todas las peticiones de rendimiento. El estado frío se refiere a runner sin cargar, con la page cache del SO en estado normal.
+
+| Modelo | Carga fría (s) | TTFT frío (s) | TTFT caliente mismo prompt (s) | TTFT 157 / 582 / 2311 tokens (s) | Gen. 157 / 582 / 2311 (tok/s) |
+|---|---:|---:|---:|---|---|
+| E2B | 11,65 | 11,92 | 0,25 | 0,37 / 1,15 / 2,85 | 24,72 / 24,35 / 23,20 |
+| E4B | 14,00 | 14,49 | 0,27 | 0,54 / 2,05 / 4,90 | 12,86 / 12,65 / 11,94 |
+| 26B | 26,35 | 27,54 | 0,57 | 1,25 / 6,05 / 14,25 | 13,60 / 13,04 / 11,55 |
+
+Tasas prefill a 157/582/2311 tokens basadas en el contador reportado por el runtime: E2B 868,68/606,45/868,72; E4B 454,87/312,39/491,63; 26B 203,67/105,03/168,49 tok/s. Ollama 0.20.5 no devolvió `prompt_eval_cached_count` en ningún registro. No se conoce con certeza la fracción de tokens reutilizados: el ejecutor etiqueta estas tasas `reported-count-cache-unknown`. La tasa de prefill de la repetición literal se infla por la caché probable (hasta 3398,09 tok/s en E2B), por lo que hay que usar las latencias y los contadores brutos e instrumentar la caché antes de comparar prefill entre motores. El TTFT frío del 26B ha bajado frente al piloto anterior (56,02 s); sin control de la caché del SO, esta observación no implica una optimización aplicada. En esta campaña se observó 13,60 tok/s en el prompt corto variado y 11,55 tok/s en 2311 tokens de entrada, evidencia inicial del efecto del contexto efectivo.
+
+| Modelo | Pico VRAM (GiB) | Mín. RAM disponible (GiB) | CPU / GPU °C máx. | Aumento máx. swap por petición (MiB) | Calidad estricta |
+|---|---:|---:|---|---:|---:|
+| E2B | 7,226 | 3,365 | 85,13 / 66 | 0 | 1/5 |
+| E4B | 9,646 | 3,132 | 84,38 / 66 | 1,83 | 1/5 |
+| 26B | 18,148 | 3,125 | 86,38 / 66 | 0 | 2/5 |
+
+En calidad, todos acertaron la abstención RAG. El 26B acertó también el cálculo básico. Los tres fallaron la interpretación del pequeño programa Python (salida esperada `5`). En extracción de JSON y RAG con fuente, los tres devolvieron objetos entre fences Markdown a pesar de pedir JSON puro; la puntuación estricta cuenta esos casos como fallos de formato. E2B y 26B acertaron los valores internos de ambos objetos; E4B acertó los valores del RAG y devolvió `name: notebooks` en vez de `Lina` en extracción. La prueba deliberadamente usa texto libre, sin el parámetro Ollama `format` de salida restringida. Cinco casos, modo sin razonamiento y una sola ejecución son insuficientes para clasificar la inteligencia general. En fases siguientes ampliar el corpus, medir el modo de razonamiento y contrastar salida JSON con esquema explícito.
+
+Los picos y mínimos corresponden a muestras globales del host. RAM disponible volvió a ~5,02 GiB al finalizar y el swap residual creció ~1,83 MiB respecto del inicio. La API devolvió `/api/ps` vacío y, tras la liberación de buffers, VRAM ocupada volvió a 194,8 MiB. Ollama y backend conservaban PID 1353 y 2166, Docker y ambos contenedores seguían activos y los cuatro endpoints devolvieron HTTP 200. Las 30 peticiones terminaron dentro de los límites de recursos; CPU llegó a 86,38 °C en el 26B, por lo que debe mantenerse vigilancia térmica en campañas largas.
+
+### Continuación
+
+1. Ejecutar campaña con `--repeats 3 --limits 128 256` durante un periodo sin otros clientes de inferencia. Analizar medianas, dispersión, el recuento real del tokenizer y las condiciones de cache hit. Medir carga fría adicional de ser necesario, sin vaciar la page cache del SO.
+2. Planificar comparación entre Ollama/llama.cpp y ROCm/Vulkan utilizando el corpus, opciones y resultados como referencia. Verificar los requisitos del entorno aislado y solicitar aprobación de cambios privilegiados antes de actuar.
+3. Ampliar los casos de calidad e incluir una medición explícita del modo de razonamiento y extracción JSON con esquema, además de RAG de referencia.
+
 ## 2026-12-21 (UTC) · Auditoría inicial y línea base
 
 **Estado:** fase 0 completada. Próximo incremento, fase 1 de [ROADMAP.md](ROADMAP.md), con benchmarks repetibles en una rama independiente. Las conclusiones son una fotografía del equipo en esta fecha.

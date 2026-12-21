@@ -20,6 +20,8 @@ Sostener inferencia local útil en la Radeon 890M con los 32 GB existentes, mant
 
 Rama sugerida `feat/inference-benchmarks`. Construir un ejecutor independiente del backend de producción, con resultados JSON/JSONL y una tabla derivada. Comenzar por los Gemma instalados sobre ROCm y repetir el piloto, sin cambios de configuración global.
 
+**Avance 2026-12-21:** [ejecutor y corpus](../benchmarks/README.md) disponibles, tests del cliente HTTP simulados y campaña corta real de 30/30 peticiones en los tres Gemma completadas. Consultar [PROGRESS.md](PROGRESS.md) para resultados y datos brutos. Queda pendiente la campaña de repeticiones 128/256 y ampliar calidad; el runtime actual no informa del contador de tokens recuperados de caché, por lo que las tasas de prefill con caché desconocida se interpretan con cautela.
+
 | Dimensión | Protocolo propuesto |
 |---|---|
 | Identidad | Fecha, hardware, kernel, Mesa, runtime/commit, dispositivo, digest/sha256 de pesos, formato, cuantización, plantilla y configuración efectiva |

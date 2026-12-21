@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "performance": {
+    "paragraph": "Local inference processes input tokens, stores context in memory, and generates output one token at a time. Shared memory serves both the processor and graphics device. Measurements of speed and memory depend on the workload and configuration.",
+    "instruction": "Using the observations above, write a detailed numbered list of 100 practical ways to measure, improve, and verify local inference performance. Give a concrete explanation for every item."
+  },
+  "quality": [
+    {
+      "id": "logic-es",
+      "prompt": "Tres cajas contienen respectivamente 12, 17 y 5 piezas. Se retiran 4 de la primera y se añaden 3 a la tercera. ¿Cuántas piezas quedan en total? Responde únicamente con el número entero.",
+      "scorer": "exact",
+      "expected": "33"
+    },
+    {
+      "id": "json-extraction-en",
+      "prompt": "Extract the name, quantity, and active status from this record: Lina ordered 7 notebooks; her membership is inactive. Return only a JSON object with keys name (string), quantity (integer), and active (boolean).",
+      "scorer": "json",
+      "expected": {"name": "Lina", "quantity": 7, "active": false}
+    },
+    {
+      "id": "code-trace",
+      "prompt": "What is the exact output of the following Python program? Respond only with the printed value.\nvalues = [2, 5, 8, 11]\nresult = sum(n // 2 for n in values if n % 2 == 0)\nprint(result)",
+      "scorer": "exact",
+      "expected": "5"
+    },
+    {
+      "id": "rag-grounded",
+      "prompt": "Usa únicamente estos pasajes ficticios. [A] El Laboratorio Azul abre los martes a las 10:00 y los jueves a las 09:00. [B] El Laboratorio Verde abre los martes a las 08:00. [C] El Laboratorio Azul cierra los sábados. ¿A qué hora abre el Laboratorio Azul el jueves? Responde solo con un objeto JSON de claves hora (HH:MM) y fuente (identificador del pasaje sin corchetes).",
+      "scorer": "json",
+      "expected": {"hora": "09:00", "fuente": "A"}
+    },
+    {
+      "id": "rag-unanswerable",
+      "prompt": "Usa únicamente este pasaje ficticio: [A] La Biblioteca Nube abre de lunes a viernes de 08:00 a 17:00. ¿Cuál es su número de teléfono? Si el dato no está en el pasaje, responde exactamente DESCONOCIDO.",
+      "scorer": "exact",
+      "expected": "DESCONOCIDO"
+    }
+  ]
+}
