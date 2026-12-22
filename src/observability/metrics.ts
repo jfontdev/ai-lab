@@ -14,6 +14,7 @@ const count = (value: unknown): number | null => {
  */
 const seconds = (value: unknown): number | null => {
   const valid = count(value);
+
   return valid === null ? null : valid / 1e9;
 };
 
@@ -51,6 +52,7 @@ interface RequestTiming {
  * @returns Serializable metrics, using null for unavailable counters and rates.
  */
 const metrics = (terminal: Record<string, unknown>, timing: RequestTiming) => {
+  // Native token counts may be missing; keep those distinct from genuine zero values.
   const prompt = count(terminal.prompt_eval_count);
   const generated = count(terminal.eval_count);
 
@@ -60,6 +62,7 @@ const metrics = (terminal: Record<string, unknown>, timing: RequestTiming) => {
     ? reportedCache : null;
   const uncached = cached === null || prompt === null ? null : prompt - cached;
 
+  // Convert the nanosecond timings once before computing rates.
   const prefillDuration = seconds(terminal.prompt_eval_duration);
   const generationDuration = seconds(terminal.eval_duration);
 

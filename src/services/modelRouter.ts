@@ -1,0 +1,226 @@
+import type { BackendConfig } from '../config/backend.js';
+import type { ChatInput } from '../domain/chat.js';
+import type { ChatCompletionInput } from '../domain/openaiChat.js';
+import { isProfile, type ModelEntry, type RoutingProfile } from '../domain/modelCatalog.js';
+import { HttpError } from '../errors/httpError.js';
+import {
+  admitModel,
+  checkInstalledModel,
+  listModels,
+  modelName,
+  runtimeVersion,
+  type OllamaModel,
+} from '../providers/ollama.js';
+import type { AppOptions } from './chat.js';
+
+type InferenceInput = ChatInput | ChatCompletionInput;
+
+/** Resolve IDs and installed tags to their pinned catalogue entry. */
+const findEntryByTag = (config: BackendConfig, tag: string): ModelEntry | undefined =>
+  config.catalog.models.find(entry => modelName(entry.tag) === modelName(tag));
+
+const findEntry = (config: BackendConfig, requested: string): ModelEntry | undefined =>
+  config.catalog.models.find(entry => entry.id === requested) ?? findEntryByTag(config, requested);
+
+/** Resolve only candidates explicitly authorized by the configured profile. */
+const profileEntries = (config: BackendConfig, profile: RoutingProfile): ModelEntry[] =>
+  config.catalog.profiles[profile].flatMap(id => {
+    const entry = config.catalog.models.find(model => model.id === id);
+
+    return entry ? [entry] : [];
+  });
+
+/** Check validated capabilities and context capacity before contacting the runtime. */
+const checkCapabilities = (config: BackendConfig, entry: ModelEntry, chat?: InferenceInput): void => {
+  // Only validated entries supported by the current text provider can be routed.
+  if (!entry.enabled || !entry.compatible || entry.provider !== 'ollama' || !entry.capabilities.includes('text')) {
+    throw new HttpError(422, 'Model does not support text inference in this gateway');
+  }
+
+  // Thinking must be supported when explicitly enabled by the caller.
+  if (chat && 'think' in chat && chat.think === true && !entry.capabilities.includes('reasoning')) {
+    throw new HttpError(422, 'Model does not support reasoning');
+  }
+
+  if (config.context > entry.validatedContext) {
+    throw new HttpError(422, 'Configured context exceeds validated model context');
+  }
+
+  // Model discovery checks static eligibility without a particular conversation.
+  if (!chat) {
+    return;
+  }
+
+  // UTF-8 bytes conservatively estimate input tokens without a model-specific tokenizer.
+  // Reserve extra template tokens and the requested output budget (or an initial 256 tokens).
+  const input = 'messages' in chat
+    ? chat.messages.reduce((total, message) => total + Buffer.byteLength(message.content) + 32, 0)
+    : Buffer.byteLength(chat.prompt);
+  const output = 'messages' in chat ? chat.options.num_predict ?? 256 : 256;
+
+  if (input + output + 64 > config.context) {
+    throw new HttpError(422, 'Request exceeds validated context budget');
+  }
+};
+
+const checkRuntime = (entry: ModelEntry, version: string): void => {
+  // A runtime upgrade requires revalidation of the benchmark and compatibility evidence.
+  if (entry.runtimeVersion !== version) {
+    throw new HttpError(422, 'Runtime version does not match the validated catalogue');
+  }
+};
+
+const availableEntry = (config: BackendConfig, entry: ModelEntry, models: OllamaModel[], version: string): boolean => {
+  try {
+    checkCapabilities(config, entry);
+    checkRuntime(entry, version);
+    checkInstalledModel(config, entry.tag, models, entry);
+
+    return true;
+  } catch (error) {
+    // Discovery omits ineligible models but propagates unexpected errors.
+    if (error instanceof HttpError) {
+      return false;
+    }
+
+    throw error;
+  }
+};
+
+/** Auto estimates generation latency from the recorded benchmark and current residency. */
+const autoOrder = (entries: ModelEntry[], residents: OllamaModel[], chat: InferenceInput): ModelEntry[] => {
+  const tokens = 'messages' in chat ? chat.options.num_predict ?? 256 : 256;
+
+  // Reuse a resident model only if its digest still matches the pinned artifact.
+  const isResident = (entry: ModelEntry) => residents.some(model =>
+    modelName(model.name) === modelName(entry.tag) && model.digest === entry.digest,
+  );
+
+  const estimatedSeconds = (entry: ModelEntry) => {
+    const ttft = isResident(entry)
+      ? entry.benchmark.warmTtftSeconds
+      : entry.benchmark.coldTtftSeconds;
+
+    return ttft + tokens / entry.benchmark.generationTps;
+  };
+
+  const quality = (entry: ModelEntry) =>
+    entry.benchmark.qualityPassed / entry.benchmark.qualityTotal;
+
+  // Prefer residency, then estimated latency, then quality. Stable ties retain profile order.
+  return [...entries].sort((a, b) =>
+    Number(isResident(b)) - Number(isResident(a)) ||
+    estimatedSeconds(a) - estimatedSeconds(b) ||
+    quality(b) - quality(a),
+  );
+};
+
+/** Route and admit while the caller holds the shared inference slot. */
+const routeModel = async (
+  config: BackendConfig,
+  chat: InferenceInput,
+  signal: AbortSignal,
+  { getAvailableMemory, getAvailableVram }: AppOptions = {},
+): Promise<string> => {
+  const requested = chat.model;
+
+  // An explicit model must retain its identity, even when admission fails.
+  if (!isProfile(requested)) {
+    const entry = findEntry(config, requested);
+
+    if (entry) {
+      checkCapabilities(config, entry, chat);
+      checkRuntime(entry, await runtimeVersion(config, signal));
+    }
+
+    // Unregistered explicit tags retain the original local admission policy.
+    const model = await admitModel(
+      config,
+      entry?.tag ?? requested,
+      signal,
+      getAvailableMemory,
+      getAvailableVram,
+      {},
+      entry,
+    );
+
+    console.info(JSON.stringify({
+      event: 'model_routing',
+      requested,
+      model,
+      provider: 'ollama',
+      policy: 'explicit',
+    }));
+
+    return model;
+  }
+
+  // Capture one inventory snapshot while the inference slot is held.
+  const version = await runtimeVersion(config, signal);
+  const models = await listModels(config, '/api/tags', signal);
+  const residents = await listModels(config, '/api/ps', signal);
+
+  // Only the auto profile uses dynamic ranking; other profiles preserve configured order.
+  const entries = profileEntries(config, requested);
+  const candidates = requested === 'auto'
+    ? autoOrder(entries, residents, chat)
+    : entries;
+
+  // Retain admission failures for the routing decision log.
+  const rejected: { model: string; status: number; reason: string }[] = [];
+  let lastError: HttpError | undefined;
+
+  for (const entry of candidates) {
+    signal.throwIfAborted();
+
+    try {
+      checkCapabilities(config, entry, chat);
+      checkRuntime(entry, version);
+
+      const model = await admitModel(
+        config,
+        entry.tag,
+        signal,
+        getAvailableMemory,
+        getAvailableVram,
+        { models, residents },
+        entry,
+      );
+
+      console.info(JSON.stringify({
+        event: 'model_routing',
+        requested,
+        model,
+        provider: entry.provider,
+        policy: requested,
+        rejected,
+      }));
+
+      return model;
+    } catch (error) {
+      // Only pre-inference admission failures may trigger a configured fallback.
+      if (!(error instanceof HttpError) || ![403, 404, 409, 422, 503].includes(error.status)) {
+        throw error;
+      }
+
+      rejected.push({
+        model: entry.id,
+        status: error.status,
+        reason: error.message,
+      });
+      lastError = error;
+    }
+  }
+
+  // No candidate passed admission. Report the attempted choices without dispatching inference.
+  console.info(JSON.stringify({
+    event: 'model_routing',
+    requested,
+    policy: requested,
+    rejected,
+  }));
+
+  throw lastError ?? new HttpError(404, 'No configured model candidates');
+};
+
+export { routeModel, findEntry, findEntryByTag, profileEntries, availableEntry };

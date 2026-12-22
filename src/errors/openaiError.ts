@@ -14,16 +14,28 @@ const errorEnvelope = (status: number, message: string) => ({
 });
 
 const handleOpenaiError = async (error: unknown, res: Response, signal: AbortSignal): Promise<void> => {
-  if (res.destroyed || res.writableEnded) return;
+  // The client may have disconnected before the provider reports its failure.
+  if (res.destroyed || res.writableEnded) {
+    return;
+  }
+
+  // Prefer the cancellation reason and expose only client-safe error messages.
   const failure: unknown = signal.aborted ? signal.reason : error;
   const status = failure instanceof HttpError ? failure.status : 502;
   const payload = errorEnvelope(status, failure instanceof HttpError ? failure.message : 'Ollama request failed');
+
+  // HTTP status can only be set before the SSE response commits its headers.
   if (!res.headersSent) {
     res.status(status).json(payload);
   } else if (signal.aborted) {
-    if (status === 504 && !res.writableNeedDrain) res.end(frameSse(JSON.stringify(payload)));
-    else res.destroy();
+    // A timeout can be sent only if the socket can accept data immediately.
+    if (status === 504 && !res.writableNeedDrain) {
+      res.end(frameSse(JSON.stringify(payload)));
+    } else {
+      res.destroy();
+    }
   } else {
+    // Provider failures after streaming begins use an SSE error envelope.
     try {
       await writeSse(res, JSON.stringify(payload), undefined, signal);
       res.end();
@@ -35,9 +47,18 @@ const handleOpenaiError = async (error: unknown, res: Response, signal: AbortSig
 
 /** Handle JSON parser errors within the OpenAI router. */
 const openaiMiddleware: ErrorRequestHandler = (error: unknown, _req, res, next) => {
-  if (res.headersSent) return next(error);
-  const status = isRecord(error) && error.status === 413 ? 413 : isRecord(error) && error.status === 400 ? 400 : 500;
-  res.status(status).json(errorEnvelope(status, status === 413 ? 'Request body is too large' : status === 400 ? 'Invalid JSON body' : 'Internal server error'));
+  if (res.headersSent) {
+    return next(error);
+  }
+
+  // Normalize parser failures while hiding internal exception details.
+  const reportedStatus = isRecord(error) ? error.status : undefined;
+  const status = reportedStatus === 413 ? 413 : reportedStatus === 400 ? 400 : 500;
+  const message = status === 413
+    ? 'Request body is too large'
+    : status === 400 ? 'Invalid JSON body' : 'Internal server error';
+
+  res.status(status).json(errorEnvelope(status, message));
 };
 
 export { errorEnvelope, handleOpenaiError, openaiMiddleware };

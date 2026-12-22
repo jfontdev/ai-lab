@@ -19,11 +19,14 @@ class ChatQueue {
   async acquire(signal: AbortSignal): Promise<() => void> {
     signal.throwIfAborted();
 
+    // With no active holder, the new request can acquire immediately.
     if (!this.active) {
       this.active = true;
+
       return () => this.release();
     }
 
+    // Bound waiting requests independently of the active inference.
     if (this.waiters.length >= this.limit) {
       throw new HttpError(429, 'Chat queue is full');
     }
@@ -39,10 +42,14 @@ class ChatQueue {
       // Remove cancelled waiters so they cannot receive a slot later.
       const abort = () => {
         const index = this.waiters.indexOf(waiter);
-        if (index !== -1) this.waiters.splice(index, 1);
+        if (index !== -1) {
+          this.waiters.splice(index, 1);
+        }
+
         reject(signal.reason);
       };
 
+      // Register both the FIFO waiter and its cancellation listener before yielding.
       this.waiters.push(waiter);
       signal.addEventListener('abort', abort, { once: true });
     });
@@ -55,8 +62,11 @@ class ChatQueue {
     const waiter = this.waiters.shift();
 
     // Keep active=true during handoff so another request cannot bypass the waiters.
-    if (waiter) waiter.start();
-    else this.active = false;
+    if (waiter) {
+      waiter.start();
+    } else {
+      this.active = false;
+    }
   }
 }
 

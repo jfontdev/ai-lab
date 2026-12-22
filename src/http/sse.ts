@@ -9,7 +9,10 @@ import type { ServerResponse } from 'node:http';
  */
 const frameSse = (data: string, event?: string): string => {
   // Prefix every line so generated text cannot inject an SSE field or delimiter.
-  const lines = String(data).split(/\r\n|\r|\n/).map(line => `data: ${line}\n`).join('');
+  const lines = String(data)
+    .split(/\r\n|\r|\n/)
+    .map(line => `data: ${line}\n`)
+    .join('');
 
   return `${event ? `event: ${event}\n` : ''}${lines}\n`;
 };
@@ -22,7 +25,13 @@ const frameSse = (data: string, event?: string): string => {
  * @param signal Shared request cancellation signal.
  * @returns Resolves when the write can continue.
  */
-const writeSse = async (response: ServerResponse, data: string, event: string | undefined, signal: AbortSignal): Promise<void> => {
+const writeSse = async (
+  response: ServerResponse,
+  data: string,
+  event: string | undefined,
+  signal: AbortSignal,
+): Promise<void> => {
+  // Avoid writing a frame after the request deadline or client cancellation.
   signal.throwIfAborted();
 
   // Backpressure must pause upstream reads and respect the request deadline.

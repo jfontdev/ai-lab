@@ -112,7 +112,7 @@ Rama sugerida `feat/ansible-hardening`. Reconciliar la configuración efectiva i
 
 - [x] 5.1 — Migración a TypeScript estricto y compilación Ansible. Validación de tipos, 29 pruebas y sintaxis Ansible local/remota.
 - [x] 5.2 — API OpenAI de texto, inventario de modelos, streaming y respuestas completas. 39 pruebas con los SDK oficiales y proveedor simulado, más smoke test real E2B. [Contrato y ejemplos](openai-api.md).
-- [ ] 5.3 — Registro declarativo y routing de modelos.
+- [x] 5.3 — Registro declarativo y routing determinista, perfiles, admisión y alternativas anteriores al despacho. [Política y evidencia](model-routing.md).
 - [ ] 5.4 — Proveedor llama.cpp.
 - [ ] 5.5 — Visión, herramientas y JSON estructurado.
 - [ ] 5.6 — Embeddings e indexación documental.

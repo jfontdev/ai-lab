@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { defaultCatalog } from './modelCatalog.js';
+import { parseCatalog, type ModelCatalog } from '../domain/modelCatalog.js';
 import { modelName } from '../providers/ollama.js';
 
 const GiB = 1024 ** 3;
 
 export interface BackendConfig {
+  /** Validated model catalogue and routing policies. */
+  catalog: ModelCatalog;
   /** HTTP listening address. */
   host: string;
   /** HTTP listening port. */
@@ -47,7 +51,14 @@ export interface BackendConfig {
  * @returns Validated setting.
  * @throws If the setting is invalid.
  */
-const integerSetting = (env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max = Number.MAX_SAFE_INTEGER): number => {
+const integerSetting = (
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: number,
+  min: number,
+  max = Number.MAX_SAFE_INTEGER,
+): number => {
+  // Parse explicit environment values, falling back only when the setting is absent.
   const value = env[name] === undefined ? fallback : Number(env[name]);
 
   if (!Number.isSafeInteger(value) || value < min || value > max) {
@@ -88,6 +99,7 @@ const securitySettings = (env: NodeJS.ProcessEnv, host: string): Pick<BackendCon
   let apiKeyDigest: BackendConfig['apiKeyDigest'] = null;
   let tls: BackendConfig['tls'] = null;
 
+  // Keep the token itself out of configuration after hashing it.
   if (env.BACKEND_API_KEY_FILE !== undefined) {
     const token = readCredential(env.BACKEND_API_KEY_FILE, 'BACKEND_API_KEY_FILE').toString('utf8').trim();
 
@@ -98,6 +110,7 @@ const securitySettings = (env: NodeJS.ProcessEnv, host: string): Pick<BackendCon
     apiKeyDigest = tokenDigest(token);
   }
 
+  // Both TLS credential files must be present to construct a secure listener.
   if (env.BACKEND_TLS_CERT_FILE !== undefined || env.BACKEND_TLS_KEY_FILE !== undefined) {
     if (!env.BACKEND_TLS_CERT_FILE || !env.BACKEND_TLS_KEY_FILE) {
       throw new Error('Both backend TLS credential files are required');
@@ -124,28 +137,45 @@ const securitySettings = (env: NodeJS.ProcessEnv, host: string): Pick<BackendCon
  * @throws If an origin or numeric setting is invalid.
  */
 const loadConfig = (env: NodeJS.ProcessEnv = process.env): BackendConfig => {
+  // Accept only HTTP(S) origins without inline credentials.
   const ollamaUrl = new URL(env.OLLAMA_URL || 'http://127.0.0.1:11434');
 
   if (!['http:', 'https:'].includes(ollamaUrl.protocol) || ollamaUrl.username || ollamaUrl.password) {
     throw new Error('Invalid OLLAMA_URL');
   }
 
-  const allowed = env.OLLAMA_ALLOWED_MODELS?.split(',').map(name => name.trim()).filter(Boolean);
+  // Normalize allowlisted tags once at startup.
+  const allowed = env.OLLAMA_ALLOWED_MODELS
+    ?.split(',')
+    .map(name => name.trim())
+    .filter(Boolean);
 
   const host = env.HOST || '127.0.0.1';
 
+  // Validate a replacement catalogue before exposing any gateway endpoints.
+  const catalog = parseCatalog(env.MODEL_CATALOG_JSON === undefined
+    ? defaultCatalog
+    : JSON.parse(env.MODEL_CATALOG_JSON));
+
   return {
     host,
+    catalog,
     ...securitySettings(env, host),
     port: integerSetting(env, 'PORT', 3000, 1, 65535),
+
+    // Provider identity and model access policy.
     ollamaUrl,
     defaultModel: env.OLLAMA_MODEL || 'gemma4:e4b',
     allowedModels: allowed?.length ? new Set(allowed.map(modelName)) : null,
+
+    // Memory reserves and context limits are based on the GEEKOM's shared RAM/VRAM.
     maxModelBytes: integerSetting(env, 'OLLAMA_MAX_MODEL_BYTES', 20 * GiB, 1),
     minAvailableRamBytes: integerSetting(env, 'OLLAMA_MIN_AVAILABLE_RAM_BYTES', 2 * GiB, 0),
     vramReserveBytes: integerSetting(env, 'OLLAMA_VRAM_RESERVE_BYTES', 2 * GiB, 0),
     context: integerSetting(env, 'OLLAMA_NUM_CTX', 4096, 1),
     keepAlive: env.OLLAMA_KEEP_ALIVE ?? '30s',
+
+    // Bound input, request duration and waiting work at the gateway boundary.
     promptBytes: integerSetting(env, 'CHAT_MAX_PROMPT_BYTES', 64 * 1024, 1),
     timeoutMs: integerSetting(env, 'CHAT_TIMEOUT_MS', 240_000, 1, 2 ** 31 - 1),
     queueLimit: integerSetting(env, 'CHAT_QUEUE_LIMIT', 1, 0),

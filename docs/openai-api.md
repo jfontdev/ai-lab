@@ -12,7 +12,7 @@ La fase 5.2 incorpora una API de conversación de texto sobre Ollama. El gateway
 | POST /v1/chat/completions | Conversación multivuelta, respuesta completa o streaming SSE. |
 | POST /chat | Contrato legado. |
 
-La admisión comprueba residencia y memoria al ejecutar la conversación. La lista de modelos representa elegibilidad estática, que puede variar respecto a la admisión en tiempo real.
+Los alias fast, balanced, quality y auto se pueden usar como ID de modelo. Consultar [model-routing.md](model-routing.md) para la política de selección. La admisión comprueba residencia y memoria al ejecutar la conversación. La lista de modelos representa elegibilidad estática, que puede variar respecto a la admisión en tiempo real.
 
 ## Contrato de conversación
 

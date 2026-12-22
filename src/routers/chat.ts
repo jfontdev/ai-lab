@@ -7,9 +7,17 @@ import { type ChatService } from '../services/chat.js';
 /** Registers the authenticated legacy chat endpoint. */
 const createChatRouter = (config: BackendConfig, service: ChatService) => {
   const router = express.Router();
+
   // Authenticate before parsing bodies, queueing requests or contacting Ollama.
   const parseBody = express.json({ limit: Math.max(128 * 1024, config.promptBytes * 6 + 4096) });
-  router.post('/chat', authorizeChat(config.apiKeyDigest), parseBody, createChatController(config, service));
+
+  router.post(
+    '/chat',
+    authorizeChat(config.apiKeyDigest),
+    parseBody,
+    createChatController(config, service),
+  );
+
   return router;
 };
 

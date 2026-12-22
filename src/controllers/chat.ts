@@ -8,27 +8,39 @@ import { writeSse } from '../http/sse.js';
 import type { ChatService } from '../services/chat.js';
 
 /** Handles HTTP lifecycle, cancellation and SSE framing for legacy chat. */
-const createChatController = (config: BackendConfig, service: ChatService): RequestHandler<Record<string, string>, unknown, unknown> => async (req, res) => {
+const createChatController = (
+  config: BackendConfig,
+  service: ChatService,
+): RequestHandler<Record<string, string>, unknown, unknown> => async (req, res) => {
   // The same signal cancels queue waits, upstream HTTP and stalled SSE writes.
   const controller = new AbortController();
   const { signal } = controller;
   const enqueuedAt = performance.now();
-  const deadline = setTimeout(() => controller.abort(new HttpError(504, 'Chat request timed out')), config.timeoutMs);
+  const deadline = setTimeout(
+    () => controller.abort(new HttpError(504, 'Chat request timed out')),
+    config.timeoutMs,
+  );
 
   // The response can close after the request body has already been consumed.
   const onClose = () => {
-    if (!res.writableFinished) controller.abort(new Error('Client disconnected'));
+    if (!res.writableFinished) {
+      controller.abort(new Error('Client disconnected'));
+    }
   };
   res.once('close', onClose);
 
   let release: (() => void) | undefined;
 
   try {
+    // Reject invalid requests before they consume an inference queue slot.
     const chat = parseChat(req.body, config);
 
+    // Retain the slot through response completion, including the final metrics and DONE events.
     release = await service.acquire(signal);
+
     const result = await service.generate(chat, signal, enqueuedAt, {
       onStart: () => {
+        // Upstream accepted the request; it is now safe to commit SSE headers.
         res.status(200).set({
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
@@ -37,8 +49,12 @@ const createChatController = (config: BackendConfig, service: ChatService): Requ
         res.flushHeaders();
       },
       onText: async text => {
-        if (chat.format === 'json') await writeSse(res, JSON.stringify({ text }), 'delta', signal);
-        else await writeSse(res, text, undefined, signal);
+        // Preserve the legacy text contract as well as the optional structured delta format.
+        if (chat.format === 'json') {
+          await writeSse(res, JSON.stringify({ text }), 'delta', signal);
+        } else {
+          await writeSse(res, text, undefined, signal);
+        }
       },
     });
 
@@ -52,7 +68,11 @@ const createChatController = (config: BackendConfig, service: ChatService): Requ
     // Dispose of request resources before making the queue slot available.
     clearTimeout(deadline);
     res.removeListener('close', onClose);
-    if (!signal.aborted) controller.abort();
+
+    if (!signal.aborted) {
+      controller.abort();
+    }
+
     release?.();
   }
 };

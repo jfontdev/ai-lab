@@ -7,6 +7,8 @@ app_home: "{{ ansible_user_dir | default('/home/' ~ app_user) }}"
 app_dir: "{{ app_home }}/ai-stack"
 # Default backend model sent to Ollama unless overridden.
 ollama_model: gemma4:e4b
+# Optional complete model catalogue and profile mapping; null uses the compiled reference.
+backend_model_catalog: null
 # Backend repository URL (public HTTPS).
 app_repo_url: https://github.com/jfontdev/ai-lab.git
 # Backend repository version/branch to deploy.

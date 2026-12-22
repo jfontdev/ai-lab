@@ -18,11 +18,17 @@ import { healthRouter } from './routers/health.js';
 const createApp = (config = loadConfig(), options: AppOptions = {}): Express => {
   const app = express();
   app.disable('x-powered-by');
+
+  // Liveness is public and does not require the inference provider to be running.
   app.use(healthRouter);
+
+  // Construct one shared service so both chat APIs coordinate model admission.
   const service = createChatService(config, options);
+
   app.use(createChatRouter(config, service));
   app.use('/v1', createOpenaiRouter(config, service));
 
+  // Register the default error middleware after all routes.
   app.use(handleError);
 
   return app;
@@ -37,7 +43,10 @@ const createApp = (config = loadConfig(), options: AppOptions = {}): Express => 
 const createListener = (config: BackendConfig, options?: AppOptions): HttpServer | HttpsServer => {
   const app = createApp(config, options);
 
-  return config.tls ? createHttpsServer({ ...config.tls, minVersion: 'TLSv1.2' }, app) : createHttpServer(app);
+  // Network policy is validated during configuration loading.
+  return config.tls
+    ? createHttpsServer({ ...config.tls, minVersion: 'TLSv1.2' }, app)
+    : createHttpServer(app);
 };
 
 // Start the server only when invoked directly; importing the factory is safe for tests.

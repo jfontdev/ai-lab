@@ -1,19 +1,64 @@
 import type { BackendConfig } from '../config/backend.js';
-import { listModels, modelName } from '../providers/ollama.js';
+import { HttpError } from '../errors/httpError.js';
+import { profiles } from '../domain/modelCatalog.js';
+import { listModels, checkInstalledModel, runtimeVersion } from '../providers/ollama.js';
+import { availableEntry, findEntryByTag, profileEntries } from './modelRouter.js';
 
-/** Describe installed models eligible under the configured static admission policy. */
+/** Describe installed models and aliases eligible under the static admission policy. */
 const availableModels = async (config: BackendConfig, signal: AbortSignal) => {
+  // Discover actual installed artifacts and check runtime compatibility for registered models.
   const models = await listModels(config, '/api/tags', signal);
-  return models.filter(model => !model.remote_model && !model.remote_host
-    && (!config.allowedModels || config.allowedModels.has(modelName(model.name)))
-    && typeof model.size === 'number' && Number.isSafeInteger(model.size)
-    && model.size > 0 && model.size <= config.maxModelBytes)
-    .map(model => ({
-      id: model.name,
-      object: 'model',
-      created: typeof model.modified_at === 'string' ? Math.max(0, Math.floor(Date.parse(model.modified_at) / 1000) || 0) : 0,
-      owned_by: 'ollama',
-    }));
+  const version = config.catalog.models.length ? await runtimeVersion(config, signal) : '';
+
+  const eligible = models.filter(model => {
+    const entry = findEntryByTag(config, model.name);
+
+    if (entry) {
+      return availableEntry(config, entry, models, version);
+    }
+
+    // Avoid publishing an unregistered tag with a name already assigned to another entry.
+    if (config.catalog.models.some(declared => declared.id === model.name)) {
+      return false;
+    }
+
+    // Explicit, unregistered models retain the legacy static admission policy.
+    try {
+      checkInstalledModel(config, model.name, models);
+
+      return true;
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return false;
+      }
+
+      throw error;
+    }
+  });
+
+  // Use the catalogue's public ID when registered, with Unix seconds for creation time.
+  const available = eligible.map(model => ({
+    id: findEntryByTag(config, model.name)?.id ?? model.name,
+    object: 'model',
+    created: typeof model.modified_at === 'string'
+      ? Math.max(0, Math.floor(Date.parse(model.modified_at) / 1000) || 0)
+      : 0,
+    owned_by: 'ollama',
+  }));
+
+  // Advertise aliases only when at least one configured candidate is statically eligible.
+  for (const profile of profiles) {
+    if (profileEntries(config, profile).some(entry => availableEntry(config, entry, models, version))) {
+      available.push({
+        id: profile,
+        object: 'model',
+        created: 0,
+        owned_by: 'ai-lab',
+      });
+    }
+  }
+
+  return available;
 };
 
 export { availableModels };

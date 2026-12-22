@@ -25,16 +25,19 @@ const parseChat = (body: unknown, config: BackendConfig): ChatInput => {
     throw new HttpError(413, 'Prompt is too large');
   }
 
+  // Resolve the default model only when the caller omits its selection.
   const model = !('model' in body) || body.model === undefined ? config.defaultModel : body.model;
   if (typeof model !== 'string' || !model.trim() || /\s/.test(model) || model.length > 256) {
     throw new HttpError(400, 'Invalid model name');
   }
 
+  // Preserve both legacy SSE formats; other formats require another API contract.
   const format = !('stream_format' in body) || body.stream_format === undefined ? 'text' : body.stream_format;
   if (format !== 'text' && format !== 'json') {
     throw new HttpError(400, 'Invalid stream_format');
   }
 
+  // Leave the provider's default thinking behavior intact when the field is omitted.
   const think = 'think' in body ? body.think : undefined;
   if (think !== undefined && typeof think !== 'boolean') {
     throw new HttpError(400, 'think must be a boolean');
