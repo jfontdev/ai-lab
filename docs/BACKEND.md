@@ -1,6 +1,6 @@
 # Backend de inferencia (fase 3)
 
-Backend con módulos ES nativos de Node.js 22 o superior y Express. El proveedor actual es Ollama. El ejecutor de benchmarks permanece independiente.
+Backend con módulos ES nativos de Node.js 26 y Express. La versión de desarrollo está fijada en `.nvmrc`. El proveedor actual es Ollama. El ejecutor de benchmarks permanece independiente.
 
 ## API HTTP
 
@@ -80,7 +80,7 @@ Referencias del proveedor: [generación](https://docs.ollama.com/api/generate), 
 
 ## Validación y despliegue
 
-Desde un worktree independiente, con Node.js 22 y un momento sin inferencia externa:
+Desde un worktree independiente, con Node.js 26 y un momento sin inferencia externa:
 
 ```bash
 npm ci --omit=dev

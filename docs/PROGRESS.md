@@ -11,7 +11,8 @@
 
 - Se documentaron las funciones JavaScript y los contratos con JSDoc, comentarios de línea para la lógica relevante y separación visual de bloques. La convención se registra en `AGENTS.md` para sesiones futuras.
 - Convención ampliada: funciones y callbacks usan arrow functions cuando no requieren sintaxis de generador ni `this` dinámico. Los 23 tests se organizan con `describe` y nombres Given/When/Then usando el `node:test` integrado; `npm test` volvió a pasar (23/23) tras el cambio.
-- Migración a módulos ES nativos: imports/exports explícitos, extensiones `.js` en módulos locales y ejecución directa detectada mediante `import.meta.url`/`pathToFileURL`, sin depender de APIs experimentales. Requiere Node.js 22 o superior.
+- Migración a módulos ES nativos: imports/exports explícitos, extensiones `.js` en módulos locales y ejecución directa detectada mediante `import.meta.url`/`pathToFileURL`, sin depender de APIs experimentales. La base del proyecto ahora es Node.js 26 LTS, fijada en `.nvmrc`.
+- La fuente oficial de Node.js marca 26 como LTS; el último parche consultado es v26.15.1. Esta máquina solo expone Node v22.22.3 en PATH, por lo que las pruebas de esta sesión aún no se han repetido bajo Node 26. No se instaló ni cambió el runtime global ni el servicio activo.
 
 ### Pruebas reales de integración (puerto 13000)
 
