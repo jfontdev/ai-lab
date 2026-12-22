@@ -13,3 +13,20 @@ open-webui/
 
 # system artifacts
 .DS_Store
+
+# Local secrets, certificate private keys and generated storage
+.env.*
+!.env.example
+secrets/
+certs/
+*.key
+*.p12
+ansible/protected-vars*.yml
+ansible/vault*.yml
+openwebui_data/
+
+# Local certificate and Vault passphrase files
+*.pem
+*.pfx
+.vault-pass*
+.vault_pass*

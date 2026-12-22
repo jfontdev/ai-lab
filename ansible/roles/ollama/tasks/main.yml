@@ -1,4 +1,10 @@
 ---
+- name: Enforce Ollama loopback listener
+  ansible.builtin.assert:
+    that:
+      - ollama_host == '127.0.0.1:11434'
+    fail_msg: The LAN security policy requires Ollama to listen on IPv4 loopback only.
+
 # Preserve an existing installation and require an explicit upgrade procedure.
 - name: Check existing Ollama executable
   ansible.builtin.stat:
@@ -152,6 +158,22 @@
   retries: 30
   delay: 2
   until: ollama_health.status | default(0) == 200 and ollama_health.json.version | default('') == ollama_version
+  when: not ansible_check_mode
+
+# Detect conflicting systemd overrides after the service has restarted.
+- name: Inspect effective Ollama listener
+  ansible.builtin.command:
+    argv: [ss, '-H', '-lnt', 'sport = :11434']
+  register: ollama_listener
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Verify Ollama listens only on loopback
+  ansible.builtin.assert:
+    that:
+      - ollama_listener.stdout_lines | length == 1
+      - ollama_listener.stdout is search('(?m)\s127\.0\.0\.1:11434\s')
+    fail_msg: Ollama is not listening exclusively on IPv4 loopback. Review competing systemd drop-ins.
   when: not ansible_check_mode
 
 # Detect existing tags and refuse an implicit replacement of local weights.

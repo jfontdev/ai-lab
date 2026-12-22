@@ -2,10 +2,12 @@
 
 Backend con módulos ES nativos de Node.js 26 y Express. La versión de desarrollo está fijada en `.nvmrc`. El proveedor actual es Ollama. El ejecutor de benchmarks permanece independiente.
 
-## API HTTP
+## API HTTP y HTTPS
 
 - `GET /health` devuelve `200 {"status":"ok"}` si el proceso HTTP está operativo.
 - `POST /chat` acepta un objeto JSON con `prompt` (texto no vacío), `model` (tag local opcional), `stream_format` (`text` por defecto o `json`) y `think` (booleano opcional, con el valor predeterminado del modelo si se omite). El tag sin versión se resuelve a `:latest`.
+
+Los siguientes ejemplos corresponden al desarrollo local por loopback, sin credenciales configuradas.
 
 ```bash
 curl -N http://127.0.0.1:3000/chat \
@@ -36,6 +38,7 @@ Antes de abrir SSE, los fallos se devuelven como JSON con la propiedad `error`. 
 
 | HTTP | Motivo antes de SSE |
 |---|---|
+| 401 | Token Bearer ausente o inválido cuando está configurado |
 | 400 | JSON, prompt, tag, `think` o formato inválido |
 | 403 | Modelo fuera de la lista permitida |
 | 404 | Modelo local ausente o remoto |
@@ -47,12 +50,32 @@ Antes de abrir SSE, los fallos se devuelven como JSON con la propiedad `error`. 
 | 503 | RAM o VRAM disponible insuficiente |
 | 504 | Plazo de solicitud agotado |
 
+## Acceso desde la LAN (fase 4.3)
+
+El despliegue Ansible selecciona la dirección IPv4 de la LAN y HTTPS con un certificado firmado por una CA local confiable. El cliente debe confiar en esa CA y conectar a la IP incluida en el SAN del certificado. `/chat` exige `Authorization: Bearer <token>` antes de interpretar el cuerpo o consultar Ollama. `/health` mantiene su respuesta mínima sin token. Las comparaciones usan SHA-256 y `timingSafeEqual`; el proceso no registra ni devuelve el token. Los archivos de credenciales de systemd están fuera del repositorio.
+
+En el cliente, crear un archivo privado de cabeceras (modo 0600) que contenga `Authorization: Bearer <token>` y conservar la CA pública instalada o en un archivo. Definir `AI_LAB_BACKEND_URL`, `AI_LAB_BACKEND_CA` y `AI_LAB_BACKEND_AUTH_HEADER` con la URL HTTPS/base y rutas correspondientes:
+
+```bash
+curl --cacert "$AI_LAB_BACKEND_CA" "$AI_LAB_BACKEND_URL/health"
+curl -N --cacert "$AI_LAB_BACKEND_CA" \
+  --header "@$AI_LAB_BACKEND_AUTH_HEADER" \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"Return OK.","model":"gemma4:e2b","think":false}' \
+  "$AI_LAB_BACKEND_URL/chat"
+```
+
+Sin credenciales se permite HTTP únicamente en direcciones de loopback numéricas (`127.0.0.1` y `::1`) para desarrollo. En producción, el token siempre está configurado. No usar `curl -k`, credenciales en URLs, ni colocar tokens literales en comandos o logs. La prueba HTTPS automatizada usa OpenSSL para generar un certificado desechable y verifica el rechazo de clientes que no confían en él.
+
 ## Configuración
 
 | Variable | Predeterminado | Función |
 |---|---|---|
-| `HOST` | `0.0.0.0` | Dirección de escucha (como el servicio anterior) |
-| `PORT` | `3000` | Puerto HTTP |
+| `HOST` | `127.0.0.1` | Dirección de escucha; fuera de loopback requiere token y TLS |
+| `PORT` | `3000` | Puerto HTTP o HTTPS |
+| `BACKEND_API_KEY_FILE` | — | Archivo con token URL-safe de 32–256 caracteres |
+| `BACKEND_TLS_CERT_FILE` | — | Archivo PEM del certificado del servidor |
+| `BACKEND_TLS_KEY_FILE` | — | Archivo PEM de la clave privada TLS |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` | Origen del proveedor, definido por el operador |
 | `OLLAMA_MODEL` | `gemma4:e4b` | Modelo predeterminado, de acuerdo con Ansible |
 | `OLLAMA_ALLOWED_MODELS` | sin definir | Lista opcional de tags separados por comas |
@@ -80,7 +103,7 @@ Referencias del proveedor: [generación](https://docs.ollama.com/api/generate), 
 
 ## Validación y despliegue
 
-Desde un worktree independiente, con Node.js 26 y un momento sin inferencia externa:
+Los tests de seguridad requieren `openssl` en PATH. Desde un worktree independiente, con Node.js 26 y un momento sin inferencia externa:
 
 ```bash
 npm ci --omit=dev

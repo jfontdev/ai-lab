@@ -11,3 +11,10 @@ Environment="OLLAMA_FLASH_ATTENTION={{ '1' if ollama_flash_attention | bool else
 {% if ollama_kv_cache_type is not none %}
 Environment="OLLAMA_KV_CACHE_TYPE={{ ollama_kv_cache_type }}"
 {% endif %}
+# Preserve GPU device access and model storage while restricting privilege escalation.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes

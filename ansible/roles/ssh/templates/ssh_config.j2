@@ -2,5 +2,9 @@ Host {{ ssh_alias_name }}
     HostName {{ ssh_alias_host }}
     User {{ ssh_alias_user }}
     IdentityFile {{ ssh_identity_file }}
-    StrictHostKeyChecking no
-    UserKnownHostsFile /dev/null
+    StrictHostKeyChecking yes
+    UserKnownHostsFile ~/.ssh/known_hosts
+    IdentitiesOnly yes
+
+# Restore global context for any existing settings below this block.
+Host *

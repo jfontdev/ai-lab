@@ -1,4 +1,9 @@
 ---
+- name: Enforce Qdrant loopback publication
+  ansible.builtin.assert:
+    that:
+      - qdrant_bind_address == '127.0.0.1'
+
 # Install Docker engine and related CLI/plugins.
 - name: Install Docker packages
   apt:
@@ -21,6 +26,7 @@
     groups: docker
     append: yes
   become: yes
+  when: docker_grant_app_user_access | bool
 
 # Enable Docker service on boot and start now.
 - name: Enable and start Docker
@@ -60,10 +66,11 @@
       - qdrant_existing.container.Image in (qdrant_pinned_image.images | map(attribute='Id') | list)
       - qdrant_existing.container.HostConfig.NetworkMode in ['bridge', 'default']
       - >-
-        qdrant_existing.container.HostConfig.PortBindings == {'6333/tcp': [{'HostIp': '', 'HostPort': qdrant_port | string}]}
+        qdrant_existing.container.HostConfig.PortBindings == {'6333/tcp': [{'HostIp': qdrant_bind_address, 'HostPort': qdrant_port | string}]} or
+        (qdrant_rebind_existing | bool and qdrant_existing.container.HostConfig.PortBindings == {'6333/tcp': [{'HostIp': '', 'HostPort': qdrant_port | string}]})
       - qdrant_existing.container.HostConfig.RestartPolicy.Name == 'unless-stopped'
       - qdrant_existing.container.Mounts | selectattr('Destination', 'equalto', '/qdrant/storage') | selectattr('Type', 'equalto', 'bind') | selectattr('Source', 'equalto', qdrant_storage_dir) | list | length == 1
-    fail_msg: Existing Qdrant container differs from the reference configuration. Review storage, image and ports before reconciliation.
+    fail_msg: Existing Qdrant differs from the local-only policy. Review its storage and image, and authorize qdrant_rebind_existing only after backup.
   when: qdrant_existing.exists
 
 - name: Verify existing OpenWebUI configuration
@@ -82,7 +89,9 @@
   ansible.builtin.assert:
     that:
       - openwebui_secret_key | length >= 32
-    fail_msg: Supply an OpenWebUI secret of at least 32 characters through a protected variable.
+      - openwebui_admin_email | length > 0
+      - openwebui_admin_password | length >= 16
+    fail_msg: Supply an OpenWebUI secret and initial admin credentials through Vault.
   when: not openwebui_existing.exists
   no_log: true
 
@@ -106,7 +115,7 @@
     name: qdrant
     image: "{{ qdrant_image }}"
     ports:
-      - "{{ qdrant_port }}:6333"
+      - "{{ qdrant_bind_address }}:{{ qdrant_port }}:6333"
     volumes:
       - "{{ qdrant_storage_dir }}:/qdrant/storage"
     restart_policy: unless-stopped
@@ -124,9 +133,54 @@
       OLLAMA_BASE_URL: "{{ openwebui_ollama_base_url }}"
       PORT: "{{ openwebui_port | string }}"
       WEBUI_SECRET_KEY: "{{ openwebui_secret_key }}"
+      WEBUI_AUTH: "True"
+      ENABLE_SIGNUP: "False"
+      WEBUI_ADMIN_EMAIL: "{{ openwebui_admin_email }}"
+      WEBUI_ADMIN_PASSWORD: "{{ openwebui_admin_password }}"
     restart_policy: unless-stopped
     state: started
   when: not openwebui_existing.exists
+  no_log: true
+
+# Only the explicit migration flag permits changing an existing port publication.
+- name: Validate Qdrant rebind prerequisites
+  ansible.builtin.assert:
+    that:
+      - qdrant_bind_address == '127.0.0.1'
+      - qdrant_existing.container.Mounts | length == 1
+      - qdrant_existing.container.Mounts[0].RW
+      - not qdrant_existing.container.HostConfig.Privileged
+    fail_msg: Qdrant rebind requires the reviewed writable data mount and unprivileged container.
+  when:
+    - qdrant_existing.exists
+    - qdrant_rebind_existing | bool
+    - >-
+      qdrant_existing.container.HostConfig.PortBindings != {'6333/tcp': [{'HostIp': qdrant_bind_address, 'HostPort': qdrant_port | string}]}
+
+- name: Rebind existing Qdrant to loopback during approved migration
+  community.docker.docker_container:
+    name: qdrant
+    image: "{{ qdrant_image }}"
+    network_mode: "{{ qdrant_existing.container.HostConfig.NetworkMode }}"
+    published_ports:
+      - "{{ qdrant_bind_address }}:{{ qdrant_port }}:6333"
+    volumes:
+      - "{{ qdrant_storage_dir }}:/qdrant/storage"
+    env: "{{ dict(qdrant_existing.container.Config.Env | map('split', '=', 1) | list) }}"
+    command: "{{ qdrant_existing.container.Config.Cmd | default(omit, true) }}"
+    entrypoint: "{{ qdrant_existing.container.Config.Entrypoint | default(omit, true) }}"
+    user: "{{ qdrant_existing.container.Config.User }}"
+    working_dir: "{{ qdrant_existing.container.Config.WorkingDir }}"
+    labels: "{{ qdrant_existing.container.Config.Labels | default({}, true) }}"
+    restart_policy: unless-stopped
+    keep_volumes: true
+    recreate: true
+    state: started
+  when:
+    - qdrant_existing.exists
+    - qdrant_rebind_existing | bool
+    - >-
+      qdrant_existing.container.HostConfig.PortBindings != {'6333/tcp': [{'HostIp': qdrant_bind_address, 'HostPort': qdrant_port | string}]}
   no_log: true
 
 # Start stopped containers directly; do not reconcile their unspecified settings.
@@ -150,4 +204,38 @@
   loop:
     - "http://127.0.0.1:{{ qdrant_port }}/readyz"
     - "http://127.0.0.1:{{ openwebui_port }}/health"
+  when: not ansible_check_mode
+
+- name: Inspect final Qdrant configuration
+  community.docker.docker_container_info:
+    name: qdrant
+  register: qdrant_final
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Verify Qdrant is published only on loopback and retains its data mount
+  ansible.builtin.assert:
+    that:
+      - qdrant_final.exists
+      - >-
+        qdrant_final.container.HostConfig.PortBindings == {'6333/tcp': [{'HostIp': qdrant_bind_address, 'HostPort': qdrant_port | string}]}
+      - qdrant_final.container.Mounts | selectattr('Destination', 'equalto', '/qdrant/storage') | selectattr('Type', 'equalto', 'bind') | selectattr('Source', 'equalto', qdrant_storage_dir) | list | length == 1
+    fail_msg: Qdrant does not match the loopback and storage policy after reconciliation.
+  when: not ansible_check_mode
+
+# OpenWebUI persists settings in its database. Confirm effective authentication.
+- name: Read public OpenWebUI authentication policy
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ openwebui_port }}/api/config"
+    status_code: 200
+  register: openwebui_public_config
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Require OpenWebUI authentication and closed public signup
+  ansible.builtin.assert:
+    that:
+      - openwebui_public_config.json.features.auth | default(false) | bool
+      - not (openwebui_public_config.json.features.enable_signup | default(true) | bool)
+    fail_msg: Enable authentication and disable public signup in OpenWebUI admin settings before exposing the UI.
   when: not ansible_check_mode

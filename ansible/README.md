@@ -76,6 +76,7 @@ Override variables:
 ```bash
 ansible-playbook -i inventory.ini playbook.yml \
   -e @protected-vars.yml \
+  --ask-vault-pass \
   -e "ollama_model=gemma4:e4b" \
   -e "app_repo_version=main" \
   -e "backend_manage_repo=true" \
@@ -95,7 +96,7 @@ ansible-playbook -i inventory.ini playbook.yml \
 - Ollama: `http://localhost:11434`
 - OpenWebUI: `http://localhost:8080`
 - Qdrant: `http://localhost:6333`
-- Backend: `http://localhost:3000`
+- Backend: `https://<LAN_IP>:3000` (CA local confiable y token Bearer para `/chat`)
 
 ## Post-Run Verification
 
@@ -123,3 +124,25 @@ Review storage, network and restart behavior in the remaining hardening steps be
 - The backend runs `npm ci` when its Node version, package manifest or lockfile fingerprint changes, or the dependency stamp/Express package is missing. Code and rendered unit fingerprints trigger a restart only when needed. The healthy deployment stamp is written after `/health` confirms success. systemd reload handlers precede restart handlers.
 
 The full playbook has not yet been converged against production. The isolated backend dependency tasks pass two successive executions (first `changed=2`, second `changed=0`); the final convergence and recovery exercise belongs to the deployment preparation.
+
+## Security policy (phase 4.3)
+
+The owner selected LAN access to OpenWebUI and the backend API, with HTTPS and a bearer token for the API. Ollama and Qdrant listen on IPv4 loopback. `ai_lab_lan_interface` and `ai_lab_lan_cidr` default to the host's default IPv4 route. The network role installs a dedicated `inet ai_lab_lan` nftables table that drops access to the four AI Lab ports from other interfaces/subnets (IPv6 remote access is denied). Loopback and the selected LAN can access the intended listeners; existing firewall chains may still restrict traffic. SSH and unrelated ports retain their existing policy. The nft transaction flushes only its own table, and the systemd service loads it before Docker/backend at boot. Both units require the LAN policy to start successfully (the Docker drop-in only changes startup dependencies and does not request a Docker restart). An external firewall manager that flushes the entire ruleset must be reconciled in the deployment rehearsal. The role validates the file with `nft -c` before applying it.
+
+Review the actual firewall and LAN interface under authorized access in 4.4. `ai_lab_manage_firewall=false` is for an explicitly reviewed external policy; it skips this role and does not remove previously installed rules. Never flush the entire nftables ruleset to roll back this project. During an agreed rollback restore previous backend/Docker unit definitions (including the Docker firewall dependency drop-in), reload systemd, disable the dedicated service and remove only `inet ai_lab_lan` if necessary.
+
+### Backend credentials and certificates
+
+Use an Ansible Vault encrypted `protected-vars.yml` for initial `backend_api_key` or rotation. Generate at least 32 characters of cryptographic randomness, e.g. `openssl rand -hex 32`, into a private file/editor rather than shell command arguments. Keep the token and CA private key out of Git. The role stores the token at `/etc/ai-lab/credentials/backend-api-key` with root-only permissions and reuses it when no new value is supplied. TLS defaults require `/etc/ai-lab/tls/backend.crt`, `/etc/ai-lab/tls/backend.key` and `/etc/ai-lab/tls/ca.crt` already provisioned. The private key must be root-owned 0400 or 0600; certificate and CA must be root-owned and non-writable by other users. Verify the certificate SAN matches `backend_bind_host` and distribute the public CA certificate to authorized clients. Certificate issuance and trust installation are part of 4.4. Reserve a stable LAN address or reissue the server certificate if the address changes. TLS and token are passed via systemd `LoadCredential`, and file changes trigger a restart via the deployment fingerprint. The backend runs as a dynamic, unprivileged user with a read-only view of its required code/dependencies, no Docker socket access, and no direct GPU devices. Ollama retains render/video access and writable model storage. Existing application home permissions are preserved.
+
+### Container migration and authentication
+
+Qdrant's existing wildcard publication is rejected by default. After checking a backup and approving the maintenance window, set `qdrant_rebind_existing=true` for a single reconciliation which preserves the same writable data bind, image, environment and command while publishing `127.0.0.1:6333`. Verify final volume and listener, then return the flag to false. No data or volumes are removed by this task. Future Qdrant API-key policy can be added when RAG clients are introduced; local-only access is the current agreed boundary.
+
+OpenWebUI remains on host networking with its existing named volume and current session key. Its public config must report authentication enabled and signup disabled. A fresh install requires a Vault-backed session key and initial admin credentials (`openwebui_secret_key`, `openwebui_admin_email`, `openwebui_admin_password`); the bootstrap password should be rotated and removed from the container environment in a reviewed follow-up. Existing environments are not overwritten. OpenWebUI currently uses HTTP on the restricted LAN; HTTPS for the UI would require a separately agreed proxy or TLS configuration. Do not expose it through router port forwarding.
+
+### SSH and least privilege
+
+Before a remote run, obtain the host public key fingerprint from a trusted console and add the verified key to the controller's known_hosts. Both profiles enable host key checking. The SSH role manages only its marked Host block, explicitly using the user's known_hosts and preserving other aliases. Fact caching is memory-only. Docker group membership is effectively root access, so new grants require `docker_grant_app_user_access=true`; existing operator membership is preserved. The backend service no longer shares that account.
+
+The security role and service sandbox require a privileged deployment rehearsal. Systemd unit syntax, SSH rendering and HTTPS/authentication were validated in isolation; nft kernel validation and production migration remain pending 4.4.

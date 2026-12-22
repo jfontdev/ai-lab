@@ -11,7 +11,7 @@ ollama_release_checksums:
     ollama-linux-amd64-rocm.tar.zst: fe56b5e61f6e369911500a9b4ec739a0adc440ddd47b4980a8ccfaa619daa71a
 ollama_install_cache: /var/cache/ai-lab/ollama
 # Reference single-model memory policy; network hardening is a separate step.
-ollama_host: '0.0.0.0:11434'
+ollama_host: '127.0.0.1:11434'
 ollama_api_url: http://127.0.0.1:11434
 ollama_num_parallel: 1
 ollama_max_loaded_models: 1

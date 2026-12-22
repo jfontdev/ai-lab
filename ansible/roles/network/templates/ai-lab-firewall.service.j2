@@ -1,0 +1,13 @@
+[Unit]
+Description=AI Lab LAN firewall policy
+After=local-fs.target nftables.service ufw.service
+Before=docker.service ollama.service ai-backend.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/ai-lab/lan.nft
+ExecReload=/usr/sbin/nft -f /etc/ai-lab/lan.nft
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

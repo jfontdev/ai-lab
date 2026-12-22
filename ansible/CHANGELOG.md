@@ -6,6 +6,10 @@ The format follows Keep a Changelog style and uses Semantic Versioning.
 
 ## [Unreleased]
 
+- Require HTTPS and Bearer authentication for the LAN backend, with systemd credentials and a dynamic service user.
+- Prepare a dedicated LAN firewall table, loopback-only Ollama/Qdrant and a guarded Qdrant port migration.
+- Check OpenWebUI authentication, enforce SSH host-key verification and preserve existing home/alias settings.
+
 - Preserve existing container data mounts and settings through explicit configuration checks.
 - Add Ollama runtime policy, inventory-aware model pulls and bounded boot warmup.
 - Use dependency and deployment fingerprints for backend installation and service restart handlers, with HTTP health checks.

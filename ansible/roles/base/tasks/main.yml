@@ -26,6 +26,8 @@
       - python3-venv
       - software-properties-common
       - ca-certificates
+      - openssl
+      - iproute2
       - gnupg
       - lsb-release
       - python3-docker
@@ -103,16 +105,6 @@
     comment: "AI Lab Backend User"
     shell: /bin/bash
     create_home: yes
-  become: yes
-
-# Ensure application home directory exists with correct ownership.
-- name: Create app home directory
-  file:
-    path: "{{ app_home }}"
-    state: directory
-    owner: "{{ app_user }}"
-    group: "{{ app_user }}"
-    mode: '0755'
   become: yes
 
 # Ensure application directory exists with correct ownership.

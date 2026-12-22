@@ -1,20 +1,53 @@
 [Unit]
 Description=AI Backend (Node.js + Ollama proxy)
-After=network.target ollama.service docker.service
-Wants=ollama.service docker.service
+After=network-online.target ollama.service
+Wants=network-online.target ollama.service
+{% if ai_lab_manage_firewall | default(true) | bool %}
+Requires=ai-lab-firewall.service
+After=ai-lab-firewall.service
+{% endif %}
 
 [Service]
 Type=simple
-User={{ app_user }}
-WorkingDirectory={{ app_dir }}
-
-ExecStart={{ node_bin_dir }}/node {{ app_dir }}/server.js
-
+DynamicUser=yes
+User=ai-backend
+RuntimeDirectory=ai-lab-backend
+RuntimeDirectoryMode=0755
+WorkingDirectory=/run/ai-lab-backend
+BindReadOnlyPaths={{ app_dir }}/server.js:/run/ai-lab-backend/server.js
+BindReadOnlyPaths={{ app_dir }}/package.json:/run/ai-lab-backend/package.json
+BindReadOnlyPaths={{ app_dir }}/lib:/run/ai-lab-backend/lib
+BindReadOnlyPaths={{ app_dir }}/node_modules:/run/ai-lab-backend/node_modules
+ExecStart={{ node_bin_dir }}/node /run/ai-lab-backend/server.js
 Restart=always
 RestartSec=3
 
 Environment=NODE_ENV=production
 Environment=OLLAMA_MODEL={{ ollama_model }}
+Environment=HOST={{ backend_bind_host }}
+Environment=PORT={{ backend_port }}
+LoadCredential=backend-api-key:{{ backend_api_key_file }}
+Environment=BACKEND_API_KEY_FILE=%d/backend-api-key
+{% if backend_tls_enabled | bool %}
+LoadCredential=backend-tls-cert:{{ backend_tls_certificate }}
+LoadCredential=backend-tls-key:{{ backend_tls_private_key }}
+Environment=BACKEND_TLS_CERT_FILE=%d/backend-tls-cert
+Environment=BACKEND_TLS_KEY_FILE=%d/backend-tls-key
+{% endif %}
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+InaccessiblePaths=-/run/docker.sock -/run/containerd/containerd.sock
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

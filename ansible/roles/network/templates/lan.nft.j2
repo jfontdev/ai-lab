@@ -1,0 +1,7 @@
+# Replace only this project's rules in one nftables transaction.
+add table inet ai_lab_lan
+flush table inet ai_lab_lan
+add chain inet ai_lab_lan input { type filter hook input priority -10; policy accept; }
+add rule inet ai_lab_lan input iifname "lo" accept
+add rule inet ai_lab_lan input iifname "{{ ai_lab_lan_interface }}" ip saddr {{ ai_lab_lan_cidr }} tcp dport { {{ backend_port }}, {{ openwebui_port }} } accept
+add rule inet ai_lab_lan input tcp dport { {{ backend_port }}, {{ openwebui_port }}, {{ qdrant_port }}, 11434 } drop

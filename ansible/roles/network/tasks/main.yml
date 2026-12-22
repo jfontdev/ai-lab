@@ -1,0 +1,91 @@
+---
+# Manage only the dedicated AI Lab table. Existing firewall tables stay intact.
+- name: Validate LAN and port policy
+  ansible.builtin.assert:
+    that:
+      - ai_lab_lan_interface is match('^[A-Za-z0-9._:-]+$')
+      - ai_lab_lan_cidr is match('^[0-9.]+/[0-9]{1,2}$')
+      - backend_port | int >= 1024 and backend_port | int <= 65535
+      - openwebui_port | int >= 1024 and openwebui_port | int <= 65535
+      - qdrant_port | int >= 1024 and qdrant_port | int <= 65535
+      - ([backend_port | int, openwebui_port | int, qdrant_port | int, 11434] | unique | length) == 4
+
+- name: Install nftables tooling
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+    policy_rc_d: 101
+
+- name: Create AI Lab configuration directory
+  ansible.builtin.file:
+    path: /etc/ai-lab
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Render dedicated LAN firewall table
+  ansible.builtin.template:
+    src: lan.nft.j2
+    dest: /etc/ai-lab/lan.nft
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/nft -c -f %s
+  notify: Apply AI Lab LAN firewall
+
+- name: Render LAN firewall service
+  ansible.builtin.template:
+    src: ai-lab-firewall.service.j2
+    dest: /etc/systemd/system/ai-lab-firewall.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload firewall systemd
+    - Apply AI Lab LAN firewall
+
+# Load the LAN rules before Docker starts at boot, without restarting Docker.
+- name: Ensure Docker systemd drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Require LAN firewall before Docker startup
+  ansible.builtin.copy:
+    content: |
+      [Unit]
+      Requires=ai-lab-firewall.service
+      After=ai-lab-firewall.service
+    dest: /etc/systemd/system/docker.service.d/ai-lab-firewall.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload firewall systemd
+
+# Recover if another firewall manager has cleared the dedicated table.
+- name: Check whether LAN firewall table exists
+  ansible.builtin.command: /usr/sbin/nft list table inet ai_lab_lan
+  register: ai_lab_firewall_table
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Request firewall recovery when table is absent
+  ansible.builtin.debug:
+    msg: Reapply missing AI Lab LAN firewall table.
+  changed_when: true
+  notify: Apply AI Lab LAN firewall
+  when: not ansible_check_mode and ai_lab_firewall_table.rc != 0
+
+- name: Apply firewall handlers before exposing services
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the LAN firewall policy at boot
+  ansible.builtin.systemd:
+    name: ai-lab-firewall
+    enabled: true
+    state: started

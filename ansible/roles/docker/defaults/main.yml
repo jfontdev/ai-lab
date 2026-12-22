@@ -7,11 +7,18 @@ app_home: "{{ ansible_user_dir | default('/home/' ~ app_user) }}"
 app_dir: "{{ app_home }}/ai-stack"
 # Existing installations retain their container environment and persistent storage.
 openwebui_secret_key: ''
+openwebui_admin_email: ''
+openwebui_admin_password: ''
 openwebui_volume: open-webui
 openwebui_ollama_base_url: http://127.0.0.1:11434
 openwebui_port: 8080
 qdrant_storage_dir: "{{ app_dir }}/qdrant_storage"
 qdrant_port: 6333
+qdrant_bind_address: 127.0.0.1
+# Rebinding a running container requires a reviewed backup and migration window.
+qdrant_rebind_existing: false
+# Docker access is root-equivalent; only grant it by explicit inventory choice.
+docker_grant_app_user_access: false
 # Pin the images observed on the reference host.
 qdrant_image: qdrant/qdrant@sha256:94728574965d17c6485dd361aa3c0818b325b9016dac5ea6afec7b4b2700865f
 openwebui_image: ghcr.io/open-webui/open-webui@sha256:b8095f79a6a8ffad8f830bdacc9b5b0aef805689b31bca0b065cc2424d3cfaeb

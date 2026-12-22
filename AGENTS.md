@@ -15,6 +15,7 @@
 - Preservar el servicio existente y sus datos. No eliminar modelos, volúmenes o datos sin autorización. No cambiar drivers, BIOS, kernel ni configuración privilegiada sin aprobación del propietario.
 - Las pruebas de runtimes alternativos deben ejecutarse aisladas, sobre puertos distintos y con versiones identificadas. Antes de probar un modelo verificar arquitectura, licencia, artefactos, tamaño, versión mínima del runtime, memoria para pesos/KV/buffers y soporte de la GPU.
 - Trabajar en ramas independientes de `main`. El checkout actual también es el directorio desde el que se ejecuta el backend systemd; para cambios de código o pruebas usar un worktree/checkout aislado si es posible. El despliegue se trata explícitamente tras revisar la evidencia.
+- Política acordada de red: OpenWebUI y API del backend accesibles en la LAN IPv4, backend con HTTPS (CA local confiable) y token Bearer. Ollama y Qdrant solo loopback. Aplicar firewall, certificados y migración del puerto Qdrant únicamente durante despliegue autorizado.
 - Proteger credenciales, claves API, configuración de usuarios y datos privados. En logs, inventarios y resultados incluir solo los campos necesarios, redactando secretos y datos sensibles.
 
 ## Desarrollo y validación

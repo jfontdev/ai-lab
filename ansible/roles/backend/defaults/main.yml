@@ -13,3 +13,14 @@ app_repo_url: https://github.com/jfontdev/ai-lab.git
 app_repo_version: main
 # Toggle whether backend role manages git checkout/update.
 backend_manage_repo: true
+# LAN API requires TLS and a bearer token. Use the host's default LAN IPv4 address.
+backend_bind_host: "{{ ansible_default_ipv4.address }}"
+backend_port: 3000
+backend_tls_enabled: true
+backend_tls_certificate: /etc/ai-lab/tls/backend.crt
+backend_tls_private_key: /etc/ai-lab/tls/backend.key
+backend_tls_ca_path: /etc/ai-lab/tls/ca.crt
+# Supply a token through Vault for initial setup or rotation; an existing file is reused.
+backend_api_key: ''
+backend_api_key_file: /etc/ai-lab/credentials/backend-api-key
+backend_health_url: "{{ 'https' if backend_tls_enabled | bool else 'http' }}://{{ '[' ~ backend_bind_host ~ ']' if ':' in backend_bind_host else backend_bind_host }}:{{ backend_port }}/health"
