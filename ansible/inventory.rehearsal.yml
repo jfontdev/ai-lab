@@ -1,0 +1,20 @@
+---
+# Local-only inventory for the disposable LXD VM. Never point this at the GEEKOM host.
+all:
+  children:
+    ai_lab:
+      hosts:
+        localhost:
+          ansible_connection: local
+          ansible_python_interpreter: /usr/bin/python3
+  vars:
+    ai_lab_rehearsal: true
+    ansible_user: jordi
+    app_user: jordi
+    app_home: /home/jordi
+    app_dir: "{{ playbook_dir | dirname }}"
+    backend_manage_repo: false
+    run_ssh: false
+    ollama_gpu_groups: []
+    ollama_pull_models: false
+    ollama_warmup_enabled: false

@@ -17,6 +17,8 @@ qdrant_port: 6333
 qdrant_bind_address: 127.0.0.1
 # Rebinding a running container requires a reviewed backup and migration window.
 qdrant_rebind_existing: false
+qdrant_backup_dir: ''
+qdrant_rollback_container: qdrant-pre-rebind
 # Docker access is root-equivalent; only grant it by explicit inventory choice.
 docker_grant_app_user_access: false
 # Pin the images observed on the reference host.

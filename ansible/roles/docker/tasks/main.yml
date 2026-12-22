@@ -157,31 +157,146 @@
     - >-
       qdrant_existing.container.HostConfig.PortBindings != {'6333/tcp': [{'HostIp': qdrant_bind_address, 'HostPort': qdrant_port | string}]}
 
-- name: Rebind existing Qdrant to loopback during approved migration
-  community.docker.docker_container:
-    name: qdrant
-    image: "{{ qdrant_image }}"
-    network_mode: "{{ qdrant_existing.container.HostConfig.NetworkMode }}"
-    published_ports:
-      - "{{ qdrant_bind_address }}:{{ qdrant_port }}:6333"
-    volumes:
-      - "{{ qdrant_storage_dir }}:/qdrant/storage"
-    env: "{{ dict(qdrant_existing.container.Config.Env | map('split', '=', 1) | list) }}"
-    command: "{{ qdrant_existing.container.Config.Cmd | default(omit, true) }}"
-    entrypoint: "{{ qdrant_existing.container.Config.Entrypoint | default(omit, true) }}"
-    user: "{{ qdrant_existing.container.Config.User }}"
-    working_dir: "{{ qdrant_existing.container.Config.WorkingDir }}"
-    labels: "{{ qdrant_existing.container.Config.Labels | default({}, true) }}"
-    restart_policy: unless-stopped
-    keep_volumes: true
-    recreate: true
-    state: started
+# Preserve the original container object for immediate rollback. Verify backup first.
+- name: Migrate Qdrant publication with recovery container
   when:
     - qdrant_existing.exists
     - qdrant_rebind_existing | bool
+    - not ansible_check_mode
     - >-
       qdrant_existing.container.HostConfig.PortBindings != {'6333/tcp': [{'HostIp': qdrant_bind_address, 'HostPort': qdrant_port | string}]}
-  no_log: true
+  block:
+    - name: Require a verified maintenance backup location
+      ansible.builtin.assert:
+        that:
+          - qdrant_backup_dir is match('^/var/backups/ai-lab/[A-Za-z0-9][A-Za-z0-9._-]{0,80}$')
+          - qdrant_rollback_container is match('^[A-Za-z0-9][A-Za-z0-9_.-]+$')
+          - qdrant_rollback_container != 'qdrant'
+
+    - name: Verify backup checksums before migration
+      ansible.builtin.command: sha256sum -c SHA256SUMS
+      args:
+        chdir: "{{ qdrant_backup_dir }}"
+      changed_when: false
+      no_log: true
+
+    - name: Read backed-up Qdrant identity
+      ansible.builtin.slurp:
+        src: "{{ qdrant_backup_dir }}/qdrant-inspect.json"
+      register: qdrant_backup_inspect
+      no_log: true
+
+    - name: Verify backup belongs to the current Qdrant container
+      ansible.builtin.assert:
+        that:
+          - (qdrant_backup_inspect.content | b64decode | from_json).Id == qdrant_existing.container.Id
+        fail_msg: Take a fresh backup of the current Qdrant container before migration.
+      no_log: true
+
+    - name: Inspect rollback container name
+      community.docker.docker_container_info:
+        name: "{{ qdrant_rollback_container }}"
+      register: qdrant_rollback_existing
+      no_log: true
+
+    - name: Inspect failed migration container name
+      community.docker.docker_container_info:
+        name: qdrant-rebind-failed
+      register: qdrant_failed_existing
+      no_log: true
+
+    - name: Refuse to overwrite a saved container
+      ansible.builtin.assert:
+        that:
+          - not qdrant_rollback_existing.exists
+          - not qdrant_failed_existing.exists
+        fail_msg: A previous migration container exists. Review it before retrying.
+
+    - name: Rebind Qdrant with automatic recovery on failure
+      block:
+        - name: Stop original Qdrant before changing name
+          ansible.builtin.command: docker stop --time 30 qdrant
+          when: qdrant_existing.container.State.Running
+
+        - name: Preserve original Qdrant container for rollback
+          ansible.builtin.command:
+            argv: [docker, rename, qdrant, "{{ qdrant_rollback_container }}"]
+
+        - name: Create replacement Qdrant on loopback with the same data
+          community.docker.docker_container:
+            name: qdrant
+            image: "{{ qdrant_image }}"
+            network_mode: "{{ qdrant_existing.container.HostConfig.NetworkMode }}"
+            published_ports:
+              - "{{ qdrant_bind_address }}:{{ qdrant_port }}:6333"
+            volumes:
+              - "{{ qdrant_storage_dir }}:/qdrant/storage"
+            env: "{{ dict(qdrant_existing.container.Config.Env | map('split', '=', 1) | list) }}"
+            command: "{{ qdrant_existing.container.Config.Cmd | default(omit, true) }}"
+            entrypoint: "{{ qdrant_existing.container.Config.Entrypoint | default(omit, true) }}"
+            user: "{{ qdrant_existing.container.Config.User }}"
+            working_dir: "{{ qdrant_existing.container.Config.WorkingDir }}"
+            labels: "{{ qdrant_existing.container.Config.Labels | default({}, true) }}"
+            restart_policy: unless-stopped
+            state: started
+          no_log: true
+
+        - name: Verify replacement Qdrant health before accepting migration
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ qdrant_port }}/readyz"
+            status_code: 200
+          register: qdrant_rebind_health
+          retries: 20
+          delay: 2
+          until: qdrant_rebind_health.status | default(0) == 200
+
+        - name: Inspect replacement Qdrant identity
+          community.docker.docker_container_info:
+            name: qdrant
+          register: qdrant_rebind_result
+          no_log: true
+
+        - name: Verify replacement uses the reviewed mount and image
+          ansible.builtin.assert:
+            that:
+              - qdrant_rebind_result.container.Image == qdrant_existing.container.Image
+              - qdrant_rebind_result.container.Mounts | selectattr('Destination', 'equalto', '/qdrant/storage') | selectattr('Type', 'equalto', 'bind') | selectattr('Source', 'equalto', qdrant_storage_dir) | list | length == 1
+              - >-
+                qdrant_rebind_result.container.HostConfig.PortBindings == {'6333/tcp': [{'HostIp': qdrant_bind_address, 'HostPort': qdrant_port | string}]}
+
+      rescue:
+        - name: Locate original container after failed migration
+          community.docker.docker_container_info:
+            name: "{{ qdrant_rollback_container }}"
+          register: qdrant_saved
+          no_log: true
+
+        - name: Locate replacement after failed migration
+          community.docker.docker_container_info:
+            name: qdrant
+          register: qdrant_failed
+          no_log: true
+
+        - name: Stop failed replacement before restoring original
+          ansible.builtin.command: docker stop --time 30 qdrant
+          when: qdrant_saved.exists and qdrant_failed.exists and qdrant_failed.container.State.Running
+
+        - name: Preserve failed replacement for inspection
+          ansible.builtin.command: docker rename qdrant qdrant-rebind-failed
+          when: qdrant_saved.exists and qdrant_failed.exists
+
+        - name: Restore original container name
+          ansible.builtin.command:
+            argv: [docker, rename, "{{ qdrant_rollback_container }}", qdrant]
+          when: qdrant_saved.exists
+
+        - name: Restore original running state
+          ansible.builtin.command: docker start qdrant
+          when: qdrant_existing.container.State.Running
+
+        - name: Report migration failure after original recovery
+          ansible.builtin.fail:
+            msg: Qdrant migration failed. The original container was restored; inspect the saved replacement before retrying.
 
 # Start stopped containers directly; do not reconcile their unspecified settings.
 - name: Start existing stopped containers

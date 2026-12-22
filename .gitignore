@@ -30,3 +30,7 @@ openwebui_data/
 *.pfx
 .vault-pass*
 .vault_pass*
+
+# Python maintenance and benchmark bytecode
+__pycache__/
+*.py[cod]
