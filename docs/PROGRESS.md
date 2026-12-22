@@ -1,5 +1,261 @@
 # AI Lab · Registro de progreso
 
+El cierre de la comparación de runtimes conserva en Git los [resultados compactos](../benchmarks/baselines/runtime-comparison.csv) y el [índice de campañas](../benchmarks/baselines/runtime-campaigns.csv). Los informes completos, logs, muestras y huellas por tensor están en el [commit de evidencia archivado](https://github.com/jfontdev/ai-lab/tree/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines). La rama `feat/llama-cpp-benchmarks-review` es la rama de integración; `feat/llama-cpp-benchmarks` conserva el archivo completo.
+
+## 2026-12-22 (UTC) · Cierre de la comparación de runtimes Gemma 4
+
+**Rama:** `feat/llama-cpp-benchmarks`. Comparación final con los paquetes llama.cpp fijados y Ollama 0.20.5, 24 GiB VRAM reportada y 7,4 GiB RAM general. Se conservan los pesos originales y las copias verificadas en `~/ai-lab-experiments`. Precondiciones: 657 GiB de disco libre, Ollama sin modelos residentes, 5,8 GiB de RAM disponible al comienzo y acceso efectivo a GPU.
+
+### Compatibilidad de los tres tamaños
+
+| Modelo | Vectores originales | Vectores corregidos | Tensores de texto verificados | GGUF bytes | SHA-256 derivado |
+|---|---:|---:|---:|---:|---|
+| E2B | 1/29 | 29/29 | 601 | 6178839072 | `dd5b0c84716c320785457ce17cb3368026c2538b3b28db290b88a1c72176e2e2` |
+| E4B | 1/29 | 29/29 | 720 | 8620065312 | `a7e23f134676d5d9a6b8b47e1cab4defc78cb1b373e8302334dc4aa5e68096e4` |
+| 26B | 1/29 | 29/29 | 658 | 16794512064 | `ccd667ff90c29fbfe4eb4d73f17d64e6cbcd9f1dffb4d9c7e9d8e02e1b6cc948` |
+
+Auditorías y derivaciones: [E2B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-tokenizer-audit/audit.json), [E4B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-e4b-tokenizer-audit/audit.json), [26B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-26b-tokenizer-audit/audit.json), [verificación E4B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-gemma-e4b-native-derivation/verification.json) y [verificación 26B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-gemma-26b-native-derivation/verification.json). Pico DIMM durante las derivaciones E4B/26B de 46,75/46,0 °C y crecimiento máximo de swap de 65,91/0 MiB.
+
+### Procedimiento de cierre
+
+Añadido `--warm-repeats` a ambos ejecutores, con valor predeterminado 1, y `--disable-prompt-cache` a llama-server. El plan de repetición utiliza contexto 4096, una petición fría y tres calientes idénticas, objetivo 128 de entrada (139 tokens reales) y límite 64 de salida. La carga fría se mide una vez por campaña; la repetición de tres solicitudes calientes caracteriza la variación dentro de una misma residencia. La campaña de contexto usa E2B con 2292 tokens de entrada, 32 de salida y 4096/8192 de capacidad. El modo calidad usa los cinco casos de chat de una intervención. Se espera al DIMM ≤44,5 °C y a Ollama inactivo entre campañas, manteniendo las guardas existentes, y se conservan los intentos abortados. Los 24 tests automatizados iniciales han pasado. Los comandos se describen en [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md).
+
+### Comparación de repetición caliente
+
+Las 36 peticiones de los nueve ensayos completos tienen 139 tokens de entrada y 64 de salida, con el mismo texto y opciones de sampling. Los dos llama-server reutilizan 134 tokens en las tres repeticiones calientes. Ollama no devuelve el contador de caché. Los valores se calculan sobre las tres solicitudes calientes de cada ensayo; los picos de DIMM y VRAM abarcan todas las solicitudes.
+
+| Modelo | Runtime | Mediana tok/s | Rango tok/s | Mediana TTFT ms | Rango TTFT ms | Pico DIMM °C | Pico VRAM GiB |
+|---|---|---:|---:|---:|---:|---:|---:|
+| E2B | [ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-e2b-ollama/summary.csv) | 24.82 | 24.78–24.91 | 240 | 225–257 | 46.00 | 7.22 |
+| E2B | [vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-e2b-vulkan/summary.csv) | 26.75 | 26.75–26.76 | 60 | 60–60 | 47.50 | 1.73 |
+| E2B | [rocm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-e2b-rocm/summary.csv) | 24.72 | 24.72–24.74 | 148 | 148–149 | 47.50 | 1.94 |
+| E4B | [ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-e4b-ollama/summary.csv) | 12.98 | 12.96–12.99 | 275 | 263–275 | 52.50 | 9.64 |
+| E4B | [vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-e4b-vulkan/summary.csv) | 13.53 | 13.53–13.53 | 136 | 135–138 | 51.50 | 3.23 |
+| E4B | [rocm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-e4b-rocm/summary.csv) | 12.91 | 12.90–12.91 | 417 | 416–424 | 51.75 | 3.43 |
+| 26B | [ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-26b-ollama/summary.csv) | 13.73 | 13.71–13.74 | 292 | 256–302 | 52.75 | 18.10 |
+| 26B | [vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-26b-vulkan-retry/summary.csv) | 14.97 | 14.96–15.00 | 261 | 256–264 | 51.75 | 16.44 |
+| 26B | [rocm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-26b-rocm/summary.csv) | 14.17 | 14.12–14.18 | 1553 | 1542–1561 | 52.00 | 16.65 |
+
+El primer arranque 26B/Vulkan se detuvo por crecimiento de swap superior a 256 MiB (274,35 MiB); la [repetición](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-26b-vulkan-retry/metadata.json) completó las cuatro peticiones. El [intento inicial](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-repeated-26b-vulkan/metadata.json) queda registrado. Los valores de VRAM representan la memoria reportada por el driver y excluyen otras asignaciones en RAM/GTT. El resultado caliente de 26B con ROCm reproduce la TTFT elevada observada en la campaña inicial, pese a la reutilización de 134 tokens. Vulkan mantiene la mayor tasa de generación caliente para los tres modelos y la menor mediana TTFT caliente. En E2B y 26B la diferencia de generación frente a Ollama es aproximadamente 8–9 % y en E4B aproximadamente 4 %.
+
+### Calidad y formato de salida
+
+E4B: los cinco prompts de chat tienen el mismo hash renderizado y conteos de entrada/salida en los tres runtimes. Ollama y Vulkan devuelven exactamente el mismo texto en los cinco. ROCm difiere en la traza Python (`11` frente a `10`, ambas incorrectas), con 1/5 de puntuación estricta en los tres. Resultados [Ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-quality-e4b-ollama/requests.jsonl), [Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-quality-e4b-vulkan/requests.jsonl), [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-quality-e4b-rocm/requests.jsonl).
+
+El ensayo 26B inicialmente expone `thought\n` al inicio de las respuestas de llama-server, mientras Ollama devuelve el contenido visible. El parser Gemma 4 de Ollama v0.20.5 elimina los bloques delimitados por `<|channel>` y `<channel|>` cuando `think=false`; la salida nativa de llama-server oculta los tokens de control de forma predeterminada. Se añade `preserved_tokens` para conservar únicamente estos dos marcadores y se filtran incrementalmente sus bloques. El contenido original se registra en `raw_output`; TTFT visible mide la primera emisión fuera del canal. La puntuación se aplica al contenido visible. La palabra `thought` en texto literal se conserva. Los 28 tests automatizados pasan, incluidos los marcadores fragmentados y el canal sin cierre. Fuentes: [parser Ollama](https://github.com/ollama/ollama/blob/v0.20.5/model/parsers/gemma4.go), [esquema llama-server](https://github.com/ggml-org/llama.cpp/blob/18e1bd7e513971330432b4d0f5b217cf5237dbc1/tools/server/server-schema.cpp). Se preserva el primer ensayo 26B como evidencia de la diferencia de formato.
+
+La repetición con el filtro confirma que los cinco resultados 26B de ambos llama-server comienzan en bruto con `<|channel>thought\n<channel|>` y que el contenido visible queda correctamente separado. Los hashes de prompt y los conteos de entrada coinciden para los tres runtimes en los cinco casos. Vulkan difiere en la traza Python (`10` frente a `7`, ambas incorrectas), con 7 tokens de salida frente a 6. El primer intento 26B/Vulkan de la campaña de calidad se abortó al crecer el swap 280,54 MiB. El intento posterior y las dos campañas con filtro completaron todas las peticiones. Se conserva el [aborto](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-quality-26b-vulkan/metadata.json) y los ensayos previos al filtro ([Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-quality-26b-vulkan-retry/requests.jsonl), [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-quality-26b-rocm/requests.jsonl)). Resultados con salida visible [Ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-quality-26b-ollama/requests.jsonl), [Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-quality-channel-26b-vulkan/requests.jsonl) y [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-quality-channel-26b-rocm/requests.jsonl).
+
+| Modelo | Ollama | Vulkan | ROCm | Casos con texto visible idéntico en los tres |
+|---|---:|---:|---:|---:|
+| E2B | 1/5 | 1/5 | 1/5 | 5/5 |
+| E4B | 1/5 | 1/5 | 1/5 | 4/5 |
+| 26B | 2/5 | 2/5 | 2/5 | 4/5 |
+
+La puntuación evalúa cumplimiento estricto; las respuestas JSON correctas envueltas en Markdown reciben cero. Las diferencias de decode persisten con los pesos de texto y los conteos verificados, por lo que la equivalencia del tokenizer no garantiza respuestas idénticas en todas las condiciones. La muestra de cinco prompts no permite evaluar calidad general de un modelo.
+
+### Capacidad de contexto y caché de E2B
+
+Las 12 solicitudes de esta comparación conservan el hash de prompt `acfe5047d9…`, 2292 tokens de entrada y 32 de salida. Se modifica la capacidad de contexto de 4096 a 8192; llama-server ejecuta con `cache_prompt=false` y reporta `cache_n=0` en todas estas solicitudes. En Ollama permanece habilitada la reutilización habitual, con cantidad reutilizada desconocida. Las primeras peticiones ofrecen el contraste de prefill más cercano, aunque TTFT de Ollama incluye carga y la de llama-server excluye arranque.
+
+| Contexto | Runtime | TTFT fría (s) | TTFT caliente (s) | Prefill frío (tok/s) | Gen. caliente (tok/s) | Pico VRAM (GiB) |
+|---|---|---:|---:|---:|---:|---:|
+| 4096 | [ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-context4096-e2b-ollama/summary.csv) | 7.004 | 0.254 | 809.9 | 23.73 | 7.217 |
+| 4096 | [vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-context4096-e2b-vulkan/summary.csv) | 1.342 | 1.022 | 1710.6 | 22.83 | 1.736 |
+| 4096 | [rocm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-context4096-e2b-rocm/summary.csv) | 1.208 | 1.076 | 1900.5 | 21.17 | 1.969 |
+| 8192 | [ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-context8192-e2b-ollama/summary.csv) | 6.413 | 0.245 | 833.3 | 24.43 | 7.274 |
+| 8192 | [vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-context8192-e2b-vulkan/summary.csv) | 1.246 | 1.023 | 1842.6 | 22.85 | 1.832 |
+| 8192 | [rocm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-final-context8192-e2b-rocm/summary.csv) | 1.196 | 1.080 | 1918.6 | 21.16 | 2.069 |
+
+El aumento de capacidad a 8K tiene escaso impacto medido en esta carga fija E2B; el pico VRAM sube aproximadamente 0,06 GiB en Ollama, 0,10 GiB en Vulkan y 0,10 GiB en ROCm. El prefill frío de llama-server supera el de Ollama en esta prueba, y el cache desactivado se confirma en ambas configuraciones. Las TTFT calientes de esta tabla tienen políticas de caché diferentes. Se mantiene una observación por capacidad y la caché del SO sin limpiar. El resultado demuestra viabilidad de 8K para esta carga E2B, sin demostrar rendimiento con 8K tokens efectivos ni viabilidad de ese contexto en E4B/26B.
+
+### Decisión y cierre del incremento
+
+- **Producción:** conservar Ollama ROCm como runtime operativo. Los servicios existentes han respondido HTTP 200 (Ollama, API Node.js, Qdrant y OpenWebUI). Ollama quedó sin modelos residentes y no quedan listeners de los servidores de prueba. No se modificaron servicios, modelos originales, drivers ni configuración privilegiada durante el incremento.
+- **Alternativa experimental:** llama.cpp Vulkan es el candidato preferente para texto interactivo con los Gemma probados. Sus medianas calientes son 26,75/13,53/14,97 tok/s para E2B/E4B/26B, y menor TTFT que las otras dos alternativas en el ensayo corto. Para E2B largo, Ollama conservó mayor tasa de generación en el piloto de 128 tokens. Las cargas 26B/Vulkan cruzaron dos veces el límite de swap durante el arranque; las repeticiones terminaron con los límites intactos. Esto y la modalidad text-only justifican mantener el runtime alternativo en pruebas hasta validar estabilidad, integración y requisitos de visión/audio. ROCm de llama.cpp es viable, con TTFT caliente particularmente elevada en 26B.
+- **Presupuesto:** contexto 4K de referencia, 8K validado para la carga fija E2B y 26B como máximo pesado probado. Un único modelo pesado residente, guardar los abortos y aplicar las guardas. Las cifras de VRAM se complementan con RAM/GTT; el límite efectivo depende de pesos, KV, buffers y actividad del equipo.
+- **Límites de la decisión:** la fase de comparación inicial queda cerrada para Ollama ROCm y llama.cpp Vulkan/ROCm con los tres Gemma. Queda por evaluar Ollama Vulkan aislado, modelos nuevos, contextos largos efectivos, repeticiones de arranque y estabilidad prolongada, en ramas de evaluación adicionales. En esta fase no se realizaron cambios de despliegue. Los benchmarks y el corpus se reutilizan tras verificar compatibilidad de cada nuevo modelo, sin aplicar la adaptación Gemma indiscriminadamente.
+- **Continuación:** rama `feat/llama-cpp-benchmarks-review` lista para revisión/merge. Siguiente incremento de implementación, `fix/backend-streaming` (fase 3), con pruebas de upstream simulado y sin afectar al servicio. La evaluación de modelos candidatos puede continuar como campaña independiente según el roadmap.
+
+## 2026-12-22 (UTC) · Compatibilidad del tokenizer Gemma 4
+
+**Rama:** `feat/llama-cpp-benchmarks`. Los artefactos grandes de prueba y el worktree se restauraron tras el reinicio en `~/ai-lab-experiments`, con los mismos paquetes llama.cpp 13548 y hashes de la campaña anterior. El checkout del servicio permanece independiente. Las comprobaciones de memoria inicial muestran 7,4 GiB de RAM general y Ollama sin modelos residentes.
+
+- La diferencia de tokenización se reproduce a nivel de vocabulario, sin cargar los pesos en GPU. Ollama v0.20.5 etiqueta el GGUF con `tokenizer.ggml.model=llama`, aunque su implementación Gemma 4 utiliza BPE con normalización SentencePiece. llama.cpp 13548 interpreta esa etiqueta como SPM; su etiqueta `gemma4` activa BPE. En la copia de vocabulario se cambia exclusivamente ese metadato. Los 29 vectores de referencia del tokenizer de Ollama coinciden con la variante nativa (1/29 con la etiqueta original). El ejemplo `hello world` pasa de cuatro IDs a dos. Los cinco prompts literales del corpus también reproducen los conteos de Ollama obtenidos anteriormente (139, 139, 148, 573, 2302). Fuentes fijadas: [conversor Ollama](https://github.com/ollama/ollama/blob/v0.20.5/convert/convert_gemma4.go), [modelo Ollama](https://github.com/ollama/ollama/blob/v0.20.5/model/models/gemma4/model.go), [vectores de referencia](https://github.com/ollama/ollama/blob/v0.20.5/model/models/gemma4/tokenizer_reference_test.go), [llama-vocab.cpp](https://github.com/ggml-org/llama.cpp/blob/18e1bd7e513971330432b4d0f5b217cf5237dbc1/src/llama-vocab.cpp).
+- La derivación E2B `--native-gemma-tokenizer` verifica los 601 tensores de texto, idénticos byte a byte, y confirma exactamente un cambio en el metadato indicado. SHA-256 del GGUF derivado `dd5b0c84716c320785457ce17cb3368026c2538b3b28db290b88a1c72176e2e2`; tamaño 6.178.839.072 bytes. Crecimiento máximo de swap 209,45 MiB (límite 256 MiB), pico DIMM 43,5 °C. El almacén original permanece intacto.
+- `--explicit-token-ids` permite enviar los IDs sin BOS implícito a llama-server. El archivo instalado carece de plantilla de chat GGUF, por lo que `--gemma4-chat` reproduce la plantilla de una intervención de usuario de Ollama v0.20.5 con un BOS explícito. Las peticiones de Ollama usan `/api/chat` y los dos ejecutores guardan el hash del mensaje renderizado. `--quality-only` ejecuta las cinco pruebas del corpus versionado. Los 23 tests de Python pasan con las dependencias GGUF fijadas.
+- Evidencia reproducible: [auditoría de vocabulario](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-tokenizer-audit/audit.json), [integridad del GGUF corregido](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-gemma-e2b-native-derivation/verification.json) y [procedimiento](../benchmarks/LLAMA_CPP.md).
+
+### Comparación HTTP E2B corregida
+
+Las 15 peticiones terminaron correctamente con los mismos hashes de texto, los mismos conteos de entrada y 128 tokens de salida por petición. Los dos llama-server produjeron hashes idénticos de las secuencias de IDs. Ollama no expone los IDs ni la cantidad de tokens recuperados de caché en este endpoint. El caso caliente reutilizó 134 de 139 tokens en ambos llama-server. La variante nativa y los IDs explícitos eliminan la discrepancia observada en la campaña anterior para E2B.
+
+| Caso | Entrada (tokens) | Ollama tok/s | Vulkan tok/s | ROCm tok/s | Ollama TTFT s | Vulkan TTFT s | ROCm TTFT s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Frío | 139 | 23,84 | 26,25 | 24,47 | 4,101 | 0,260 | 0,253 |
+| Caliente | 139 | 24,66 | 26,51 | 24,48 | 0,245 | 0,059 | 0,147 |
+| 128 | 148 | 24,59 | 26,49 | 24,43 | 0,368 | 0,171 | 0,187 |
+| 512 | 573 | 24,27 | 25,99 | 23,60 | 1,158 | 0,473 | 0,399 |
+| 2048 | 2302 | 23,10 | 22,05 | 20,31 | 2,840 | 1,143 | 1,147 |
+
+Arranque llama-server antes de la primera petición: Vulkan 2,008 s y ROCm 0,753 s. Ollama incluye su carga on-demand en TTFT. La VRAM reportada por amdgpu alcanzó 7,23 GiB, 1,74 GiB y 1,98 GiB respectivamente. La memoria compartida también incluye GTT y RAM, por lo que estos valores no representan toda la ocupación de los procesos. Pico DIMM 52,25 °C, 53,75 °C y 54,25 °C. Se esperó a una lectura DIMM de 45,5 °C o inferior y Ollama sin modelos residentes entre campañas. Se mantiene una repetición por condición, con page cache del SO sin limpiar. Los resultados favorecen la TTFT de llama.cpp y la generación de Vulkan para prompts cortos en este piloto. En el prompt largo Ollama obtiene mayor tasa de generación. La selección definitiva depende de repeticiones, calidad y los perfiles E4B/26B.
+
+Resultados: [Ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-http-e2b-corrected-ollama/summary.csv), [Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-http-e2b-corrected-vulkan/summary.csv), [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-http-e2b-corrected-rocm/summary.csv).
+
+### Paridad de calidad en chat E2B
+
+Se completaron los cinco casos de calidad en cada runtime. Los hashes de la plantilla renderizada, los conteos de entrada (59, 53, 70, 119, 70), los conteos de salida (3, 32, 2, 30, 5) y el texto de las respuestas coinciden en los tres runtimes. El primer intento Ollama se abortó durante la carga por 273,61 MiB de crecimiento de swap, sobre el límite de 256 MiB. Se conservó el intento y la repetición terminó correctamente tras comprobar la recuperación térmica y ausencia de modelos residentes.
+
+| Caso | Esperado | Respuesta de los tres runtimes | Puntuación estricta |
+|---|---|---|---:|
+| Lógica ES | 33 | 28 | 0 |
+| Extracción JSON | Objeto JSON | Objeto correcto dentro de bloque Markdown | 0 |
+| Traza Python | 5 | 6 | 0 |
+| RAG con respuesta | Objeto JSON | Objeto correcto dentro de bloque Markdown | 0 |
+| RAG sin respuesta | DESCONOCIDO | DESCONOCIDO | 1 |
+
+Puntuación estricta 1/5 en cada uno. Los dos objetos JSON contienen los valores correctos, pero incumplen el formato exigido. Esta prueba pequeña comprueba paridad y cumplimiento de instrucciones; no mide calidad general ni permite extrapolar a otros modelos. Los runtimes producen respuestas idénticas en los cinco casos con temperatura 0, lo que respalda la compatibilidad de la variante E2B comprobada.
+
+Resultados: [Ollama, repetición](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-chat-e2b-corrected-ollama-retry/requests.jsonl), [Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-chat-e2b-corrected-vulkan/requests.jsonl), [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-chat-e2b-corrected-rocm/requests.jsonl), [aborto Ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-22-chat-e2b-corrected-ollama/metadata.json).
+
+**Siguiente incremento:** reproducir la variante nativa y la paridad de tokenizer en E4B y 26B, repetir comparaciones frío/caliente con las mismas condiciones de seguridad y caracterizar caché y contexto. La compatibilidad comprobada es específica de E2B, Ollama v0.20.5 y llama.cpp 13548. No se ha actualizado ningún servicio.
+
+## 2026-12-21 (UTC) · Comparación HTTP de Ollama y llama.cpp
+
+**Estado:** validada una comparación HTTP inicial de las nueve combinaciones de los tres Gemma y los tres runtimes. `llama_http.py` usa un `llama-server` temporal (loopback, un slot y 4096 de contexto), con arranque y cierre del proceso controlados, SSE incremental, tiempos nativos, tokenización y muestreo de memoria/temperatura. La discrepancia de tokenización entre Ollama y llama.cpp permanece como cuestión a resolver antes de una comparación estricta de prefill. Los benchmarks de generación y TTFT se conservan como mediciones de peticiones con texto idéntico y sus correspondientes conteos reales.
+
+- Se utiliza el mismo corpus sintético de fase 1, con hash de cada prompt que permite contrastar su identidad. El ejecutor Ollama admite `--raw` para omitir la plantilla de chat. Se fijaron temperatura 0, semilla 42, top_k 64, top_p 0,95, min_p 0, repeat_penalty 1, 12 hilos y batch 512. llama.cpp usa además ubatch 512, KV f16, offload 99, flash attention off y mmap. Se mantienen los GGUF derivados verificados y la versión llama.cpp 13548. El ejecutor llama-server guarda los tokens de entrada como SHA-256 de su secuencia de IDs y el conteo real, y calcula generación/prefill con los campos de timing nativos convertidos a ns. El campo `timings.cache_n` representa tokens de prompt recuperados de caché, a diferencia de `tokens_cached`, que describe el contenido del slot. El resultado conserva los campos originales.
+- Se completaron cinco peticiones de E2B en cada uno de los tres runtimes. La comparación corta de E4B y 26B priorizó las dos peticiones frío/caliente, tras un aborto por DIMM en la tercera petición E4B/Vulkan (55 °C) y otro por swap al arrancar 26B/Vulkan (262,34 MiB de crecimiento). Ambos se preservan. Se redujo la longitud de las campañas y se esperó al enfriamiento, con límite DIMM intacto. 26B/Vulkan completó la repetición. Se corrigió también la comprobación de puerto para permitir conexiones `TIME_WAIT` de una instancia anterior y se mantuvo el API en 127.0.0.1. No hubo dos modelos de prueba ejecutándose simultáneamente.
+
+### Resultados HTTP con el mismo texto
+
+Comparación del prompt inicial (frío) y su repetición literal (caliente), una ejecución por condición. Los dos llama-server comparten la secuencia de IDs tokenizados (154 tokens); Ollama con `raw` informa 139 tokens para el mismo texto en los tres Gemma. Los modelos generaron 128 tokens salvo la primera petición de 26B/Vulkan, que terminó con 38. La tabla muestra generación caliente y TTFT caliente para mayores garantías de igualdad del límite de generación. La carga fría en Ollama entra en TTFT; en llama-server se mide el tiempo previo de arranque del servidor por separado.
+
+| Modelo | Runtime | Gen. caliente (tok/s) | TTFT caliente (s) | TTFT primera petición (s) | Arranque server (s) |
+|---|---|---:|---:|---:|---:|
+| E2B | Ollama ROCm | 24,75 | 0,248 | 4,645 | incluido |
+| E2B | llama.cpp Vulkan | 26,37 | 0,062 | 0,339 | 1,757 |
+| E2B | llama.cpp ROCm | 24,49 | 0,171 | 0,258 | 0,791 |
+| E4B | Ollama ROCm | 12,89 | 0,270 | 4,877 | incluido |
+| E4B | llama.cpp Vulkan | 13,37 | 0,137 | 0,498 | 2,259 |
+| E4B | llama.cpp ROCm | 12,79 | 0,498 | 0,522 | 1,005 |
+| 26B | Ollama ROCm | 13,65 | 0,268 | 8,113 | incluido |
+| 26B | llama.cpp Vulkan | 14,79 | 0,272 | 1,068 | 5,546 |
+| 26B | llama.cpp ROCm | 14,00 | 2,012 | 1,720 | 7,858 |
+
+El 26B/ROCm presenta TTFT alto incluso al reutilizar 149 tokens en la repetición, que debe caracterizarse con más repeticiones. La cache de disco y la temperatura inicial variaron entre ejecuciones y no se limpió la caché del SO. Los valores se usan como piloto comparativo, sin extrapolar una elección definitiva del backend.
+
+E2B completó también las tres entradas variadas (texto idéntico):
+
+| Objetivo | Runtime | Entrada real (tokens) | Salida real (tokens) | Gen. tok/s | TTFT s |
+|---|---|---:|---:|---:|---:|
+| 128 | Ollama | 148 | 128 | 24,76 | 0,364 |
+| 128 | Vulkan | 161 | 79 | 26,65 | 0,155 |
+| 128 | ROCm | 161 | 128 | 24,45 | 0,222 |
+| 512 | Ollama | 573 | 128 | 24,37 | 1,158 |
+| 512 | Vulkan | 622 | 118 | 26,01 | 0,366 |
+| 512 | ROCm | 622 | 118 | 23,71 | 0,468 |
+| 2048 | Ollama | 2302 | 128 | 23,17 | 2,851 |
+| 2048 | Vulkan | 2495 | 128 | 21,53 | 1,288 |
+| 2048 | ROCm | 2495 | 128 | 20,30 | 1,302 |
+
+Los dos llama-server reportaron hashes de tokenización idénticos en todos los cinco casos E2B. La longitud de salida puede acabar antes del límite por EOS. Es necesario tener en cuenta estas diferencias de longitud, además de las diferencias entre tokenizers, al comparar velocidades. El caso largo indica una TTFT menor para ambos llama-server, con una generación más lenta que Ollama para el texto de referencia. Los resultados no demuestran que los logits o la ejecución interna sean equivalentes.
+
+### Investigación del tokenizer
+
+En E2B se realizó una prueba ligera con un único token de salida y distintos textos simples. Los resultados de la repetición ampliada fueron:
+
+| Texto literal | Ollama tokens | llama.cpp tokens |
+|---|---:|---:|
+| `hello` | 1 | 1 |
+| `hello` repetido 128 veces | 128 | 128 |
+| `hello world` repetido 256 veces | 512 | 1024 |
+| `hello` repetido 512 veces | 512 | 512 |
+| `hello` repetido 2048 veces | 2048 | 2048 |
+
+Se pueden obtener recuentos iguales con entradas controladas, aunque la igualdad del conteo no demuestra identidad completa de los IDs. Para el `hello` repetido 2048 veces, TTFT fue 1,969 s en Ollama y 0,736 s en llama.cpp/Vulkan, con 512 tokens de caché conocidos en llama.cpp y caché desconocida en Ollama. Evitar el análisis de tasa de generación en estos probes: el intervalo de un único token puede ser nulo o despreciable. El ejecutor actualizado registra `generation_tps=null` para ese caso. Los registros de la primera prueba conservan sus tiempos originales y no se usan como mediciones de throughput.
+
+### Evidencias y continuación
+
+- Resultados E2B [Ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-e2b-ollama/summary.csv), [Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-e2b-vulkan/summary.csv) y [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-e2b-rocm/summary.csv).
+- E4B [Ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-e4b-ollama-short/summary.csv), [Vulkan, intento parcialmente completado](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-e4b-vulkan-short/summary.csv) y [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-e4b-rocm-coldwarm/summary.csv).
+- 26B [Ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-26b-ollama-coldwarm/summary.csv), [Vulkan, repetición](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-26b-vulkan-coldwarm-retry/summary.csv), [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-26b-rocm-coldwarm/summary.csv) y [aborto inicial Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-http-26b-vulkan-coldwarm/metadata.json).
+- Probes ampliados [Ollama](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-tokenizer-e2b-ollama-expanded/summary.csv) y [Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-tokenizer-e2b-vulkan-expanded/summary.csv). Los probes iniciales también se conservaron. Los scripts se probaron con datos sintéticos, incluyendo mapeo de timings y SSE. [Procedimiento](../benchmarks/LLAMA_CPP.md).
+- Los cuatro endpoints de producción siguen devolviendo HTTP 200 y conservan sus PID. Ollama vuelve a estar sin modelos residentes y no quedan listeners de prueba en 18081/18082. RAM disponible ~5,9 GiB, swap residual ~1,0 GiB y DIMM 47 °C al comprobar al final. No hubo cambios de configuración en los servicios existentes.
+- Próximos experimentos: identificar por qué las implementaciones del tokenizer divergen para texto ordinario, contrastar plantillas chat y calidad en vez de comparar solamente los prompts literales, y preparar un corpus de prefill de conteo controlado con prefijos variables y estados de caché explícitos. Medir repeticiones con enfriamiento entre grupos. La selección de runtime y la evaluación de MiniCPM5, Muse Glimmer 1.5, Inkling 2 Mini y sucesores de Qwen siguen pendientes de estas comprobaciones y de sus requisitos de memoria.
+
+## 2026-12-21 (UTC) · Gemma 4 text-only y comparación inicial de backends
+
+**Estado:** resuelta la incompatibilidad de los GGUF combinados. Las tres copias de texto están verificadas y las seis combinaciones (Vulkan/ROCm × E2B/E4B/26B) completaron el microbenchmark. Falta comparar la API HTTP de llama.cpp con el corpus y el contexto de la referencia Ollama y repetir los microbenchmarks bajo condiciones térmicas equivalentes.
+
+- Se utiliza el lector/escritor GGUF upstream del mismo commit `18e1bd7e513971330432b4d0f5b217cf5237dbc1` y entorno virtual aislado (NumPy 2.2.6, PyYAML 6.0.2). El extractor `derive_gemma_text.py` copia los descriptores y metadatos de los tres modelos auditados, filtra los tensores de audio, visión y proyección y verifica nombres, tipos, dimensiones, byte order, alineamiento y SHA-256 de cada tensor. Los pesos cuantizados permanecen idénticos y el archivo original se verifica contra su digest del manifiesto Ollama. No se modifican los blobs originales, ni se incluyen GGUF en Git.
+- Los intentos iniciales de E2B y E4B alcanzaron el límite de crecimiento de swap mientras se copiaban o verificaban sus pesos. Se conservaron las copias parciales completas y los informes de aborto. La revisión de la verificación utiliza lecturas acotadas por bloques con los mappings liberados y permite reanudar sin reescribir los pesos. La posterior escritura por bloques de 4 MiB permitió derivar y verificar el 26B de principio a fin, con crecimiento máximo de swap de 8,73 MiB durante la derivación. Se conservaron las evidencias del aborto y reanudación. Los 16 tests del ejecutor, extracción, integridad, selección de modelo y watchdog pasaron.
+- El selector de llama-bench acepta tags explícitos de modelos presentes en el registro local y comprueba su manifiesto, el único tensor layer GGUF y el presupuesto de memoria. El informe de derivación sigue restringido a los tres Gemma cuyo formato se ha auditado. Para Muse Glimmer, futuros Qwen y otros modelos se reutilizarán corpus, métricas y guardas tras comprobar compatibilidad de cada GGUF con el runtime.
+
+| Modelo | Tensores de texto verificados | GGUF derivado (GB) | SHA-256 del archivo derivado |
+|---|---:|---:|---|
+| E2B | 601 | 6,179 | `bb5e66a06d3a8f53b913012625d333edb8b3fffe11139904e94df2554fdd1bea` |
+| E4B | 720 | 8,620 | `7138a1041458ccdfc44aa0aedddd226a87af166896d2ff60f225d645f5893b6c` |
+| 26B | 658 | 16,795 | `3318bd754df1683409a2afe608107a969519b81a0ddd53d5da1d680dcd120f28` |
+
+Informes con las huellas individuales: [E2B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-gemma-e2b-text-derivation/verification.json), [E4B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-gemma-e4b-text-derivation/verification.json), [26B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-gemma-26b-text-derivation/verification.json). Reproducir el entorno y los comandos desde [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md).
+
+### Microbenchmarks de Gemma 4
+
+Mismos GGUF derivados por modelo en ambos runtimes, commit de llama.cpp idéntico, 12 hilos CPU, batch/ubatch 512, KV f16, flash attention desactivada, offload solicitado 99 capas y mmap. Una repetición tras el warmup interno, `pp512`, `tg128` y `pg512,128`. Todos los modelos tuvieron actividad GPU (97–100%) y se ejecutaron de uno en uno.
+
+| Modelo | Backend | pp512 (tok/s) | tg128 (tok/s) | pg512,128 (tok/s) | Pico VRAM (GiB) | Pico DIMM °C |
+|---|---|---:|---:|---:|---:|---:|
+| E2B | [Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-gemma-e2b-text-vulkan/bench.json) | 2279,85 | 25,63 | 119,51 | 2,08 | 47,75 |
+| E2B | [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-gemma-e2b-text-rocm/bench.json) | 2297,96 | 23,84 | 110,81 | 2,33 | 51,50 |
+| E4B | [Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-gemma-e4b-text-vulkan/bench.json) | 836,18 | 12,96 | 58,75 | 3,53 | 51,75 |
+| E4B | [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-gemma-e4b-text-rocm-retry/bench.json) | 880,35 | 12,57 | 57,98 | 3,81 | 53,50 |
+| 26B | [Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-gemma-26b-text-vulkan/bench.json) | 396,40 | 14,88 | 61,92 | 16,50 | 53,25 |
+| 26B | [ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-gemma-26b-text-rocm/bench.json) | 439,11 | 14,31 | 60,19 | 16,77 | 54,25 |
+
+Vulkan genera ligeramente más rápido en estas seis observaciones (E2B +7,5%, E4B +3,1%, 26B +4,0% frente a ROCm). ROCm procesa los prompts sintéticos más rápido en los tres. En E4B se registró offload 43/43 y buffer CPU_Mapped de 5376 MiB además de 525 MiB CPU y ~2829,7 MiB GPU; en 26B, 31/31 capas, ~16001,4 MiB GPU y 577,5 MiB CPU. E2B no incluyó el registro detallado de capas en la primera ejecución. La asignación de los pesos difiere de Ollama (incluidos los componentes multimodales originales), por lo que la VRAM observada y las tasas de microbenchmark se deben interpretar junto con memoria mapeada, tamaño de KV y las condiciones del test. Las tasas HTTP previas de Ollama a 4K no son directamente equivalentes a `llama-bench` con tokens sintéticos. Se requiere una comparación HTTP y repeticiones antes de elegir un runtime.
+
+El primer E4B ROCm se detuvo al alcanzar 55 °C de DIMM, se conservó el intento y la repetición tras enfriamiento terminó dentro del mismo umbral. El guard incluye el `temp1_max` anunciado por el sensor SPD. Los 26B tuvieron aumentos máximos de swap por ejecución de ~189 MiB (Vulkan) y ~160 MiB (ROCm), dentro del límite de 256 MiB. Se introdujeron intervalos de enfriamiento entre ensayos. Ollama volvió a `/api/ps` vacío y los cuatro endpoints de producción devolvieron HTTP 200 con PID de servicios iguales. El swap residual al terminar era aproximadamente 1 GiB, con 5,9 GiB de RAM disponible.
+
+**Siguiente incremento:** servidor llama.cpp aislado y adaptador HTTP para aplicar exactamente el corpus de fase 1, con contexto 4096, opciones de sampling y TTFT. Verificar previamente plantilla, tokenizer y equivalencia de texto en las dos implementaciones. Comparar mediana/variabilidad y considerar el tiempo de enfriamiento entre ensayos. Ampliar la evaluación posterior a otros modelos mediante manifiestos y parámetros configurables, y mantener los originales de Ollama.
+
+## 2026-12-21 (UTC) · Fase 2, validación inicial de llama.cpp
+
+**Estado:** binarios Vulkan y ROCm de la misma revisión preparados y ejecutados en Radeon 890M. Control común Llama 3 con microbenchmark satisfactorio en ambos. La carga directa de los tres Gemma combinados de Ollama falla en llama.cpp por los tensores multimodales adicionales. Siguiente incremento, preparar una copia de texto compatible y verificar igualdad de los tensores de texto, conservando los originales.
+
+- Confirmadas las fusiones de las PR #4 y #5 en `origin/main`, commit `f002193af738a0030701bd07489cb74774e3cf90`. Worktree independiente `/tmp/ai-lab-llama-cpp-benchmarks` en rama `feat/llama-cpp-benchmarks`. Checkout activo del servicio conservado.
+- CMake 3.28.3 y GCC/G++ 13.3 disponibles. No se detectaron headers Vulkan ni compilador glsl/shaderc ni un SDK ROCm de sistema. Se encontraron artefactos precompilados del **mismo commit upstream llama.cpp `18e1bd7e513971330432b4d0f5b217cf5237dbc1` (build 13548)**. El binario Vulkan procede de [upstream b13548](https://github.com/ggml-org/llama.cpp/releases/tag/b13548), compilado con GNU 11.4.0, y el ROCm `gfx1150` del proyecto [Lemonade b1413](https://github.com/lemonade-sdk/llamacpp-rocm/releases/tag/b1413), compilado con Clang 24.0.0 y runtime ROCm incluido. Esta alternativa evita instalar SDKs o alterar drivers. Descarga y SHA-256 verificados (30 MB y ~726 MB comprimidos respectivamente). Instrucciones y hashes en [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md). Binarios separados en `/tmp/ai-lab-llama-runtime-18e1bd7`.
+- El propietario autorizó agregar `jordi` a `render` y `video`. `sudo -n` requirió contraseña, por lo que el propietario ejecutó `sudo usermod -aG render,video jordi` en su terminal y confirmó la ejecución. Verificados ambos grupos vía `id jordi`. La sesión existente usa `sg render -c '...'` para obtener acceso efectivo de lectura/escritura a `/dev/dri/renderD128` y `/dev/kfd`. La enumeración con estos permisos pasó en los dos runtimes. Vulkan `Vulkan0` Radeon 890M RADV GFX1150, UMA, fp16, int dot, `KHR_coopmat`, 28348 MiB de presupuesto; ROCm `ROCm0` Radeon 890M gfx1150, 24576 MiB, wave size 32. Antes del cambio ambos devolvían cero dispositivos. Datos de grupos y pruebas sin reiniciar servicios ni cambiar drivers, BIOS, kernel o unidades systemd.
+- Nuevo [wrapper llama_bench.py](../benchmarks/llama_bench.py) con resolución del GGUF local, selección GPU explícita, comprobación de memoria y residencia, bloqueo compartido con el benchmark Ollama, watchdog que termina únicamente el proceso de prueba, y conservación de métricas, muestras y logs. Se usa el GGUF directamente desde el almacenamiento de Ollama, en lectura, sin duplicar ni descargar modelos.
+
+### Compatibilidad de los GGUF Gemma
+
+Los tres manifiestos hacen referencia a una única capa de modelo GGUF. Se comprobaron los nombres de tensores leyendo únicamente la cabecera GGUF v3 y la tabla de descriptores, sin modificar los pesos. Los cargadores de llama.cpp rechazan la discrepancia entre el total de tensores del archivo y los que ha obtenido su cargador de texto.
+
+| Modelo | SHA-256 capa GGUF del manifiesto | Total / consumidos | Adicionales por prefijo |
+|---|---|---|---|
+| E2B | `4e30e2665218745ef463f722c0bf86be0cab6ee676320f1cfadf91e989107448` | 2012 / 601 | `a.` 749, `v.` 658, `mm.` 4 |
+| E4B | `4c27e0f5b5adf02ac956c7322bd2ee7636fe3f45a8512c9aba5385242cb6e09a` | 2131 / 720 | `a.` 749, `v.` 658, `mm.` 4 |
+| 26B | `7121486771cbfe218851513210c40b35dbdee93ab1ef43fe36283c883980f0df` | 1014 / 658 | `v.` 355, `mm.` 1 |
+
+El número exacto de tensores adicionales de audio, visión y proyección coincide con la diferencia observada en cada error `done_getting_tensors: wrong number of tensors`. Se registraron los tres intentos fallidos en [E2B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-llama-e2b-vulkan/metadata.json), [E4B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-llama-e4b-vulkan/metadata.json) y [26B](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-llama-26b-vulkan/metadata.json). El fallo es del cargador/artefacto, antes del cálculo de inferencia. Se ensayó Vulkan y no se repitió la misma carga incompatible en ROCm (mismo commit del cargador).
+
+### Comparación inicial de GPU mediante Llama 3
+
+Como control común, `llama3:latest` 8B Q4_0, GGUF de capa `sha256:6a0746a1ec1aef3e7ec53868f220ff6e389f6f8ef87a01d77c96807de94ca2aa` (4.653.375.488 bytes según llama-bench en ambos). Se solicitó offload 99 capas y se observó 100% de ocupación GPU. Ajustes idénticos: batch/ubatch 512, 12 hilos CPU, KV f16, mmap, flash attention deshabilitada, una repetición medida tras warmup interno. Test `pp512`, `tg128` y `pg512,128` sintéticos (sin plantilla de chat). La tabla compara exclusivamente las dos implementaciones de llama-bench con los mismos pesos y commit, no la tasa HTTP de Gemma medida en fase 1.
+
+| Backend | pp512 (tok/s) | tg128 (tok/s) | pg512,128 (tok/s) | Pico VRAM (GiB) | CPU / GPU máximas °C |
+|---|---:|---:|---:|---:|---|
+| Vulkan RADV | 443,15 | 9,19 | 41,35 | 4,60 | 66,13 / 68 |
+| ROCm gfx1150 | 431,21 | 9,09 | 40,55 | 4,84 | 70,13 / 70 |
+
+Ambas pruebas completaron en aproximadamente 36 s con una repetición. Vulkan fue ~2,8% superior en prefill y ~1,1% en generación para este microbenchmark puntual. El tamaño muestral y la diferencia entre toolchains impiden seleccionar backend ganador. [Datos Vulkan](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-llama3-vulkan-retry/bench.json) y [datos ROCm](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-llama3-rocm/bench.json). La primera ejecución Vulkan con Llama 3 fue abortada por incremento de 267,05 MiB de swap durante carga, antes de inferencia (VRAM ~193 MiB, GPU ocupación 0%). Se conserva [el intento abortado](https://github.com/jfontdev/ai-lab/blob/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines/2026-12-21-llama3-vulkan/metadata.json). La repetición posterior a ROCm completó sin superar el mismo umbral de 256 MiB por petición, con máximos de incremento de 59,1 MiB (ROCm) y 20,7 MiB (Vulkan). No se aumentaron límites ni se limpió el swap.
+
+### Estado final y siguiente incremento
+
+- RAM disponible 5,8 GiB y swap residual 858 MiB tras extracción de paquetes y pruebas (198 MiB inicialmente). Todos los modelos de prueba se ejecutaron secuencialmente y `/api/ps` vacío. Ollama, backend y Docker siguen activos. Sensor DIMM 55,5 °C al terminar, por encima de su umbral anunciado de 55 °C (alarma HIGH). Se suspendieron pruebas adicionales para recuperar condiciones térmicas. En la comprobación final DIMM volvió a 45,2 °C, swap 857 MiB, OpenWebUI healthy, Qdrant activo y los cuatro endpoints HTTP 200. Los PID 1353, 2166 y 1352 de Ollama, backend y Docker permanecen iguales. Los diez tests existentes del ejecutor Ollama pasaron. No se modificaron servicios ni se borraron datos.
+- Preparar un GGUF derivado de texto a partir del E2B existente en un directorio de experimentos. Revisar herramientas de GGUF y confirmar equivalencia byte a byte de cada tensor de texto, manteniendo el blob Ollama original. Si funciona, extender a E4B y 26B dentro del presupuesto de memoria y documentar las huellas de los artefactos derivados. Comparar primero microbenchmarks puros y posteriormente HTTP con `llama-server` aislado usando el corpus, los límites y semánticas de métricas de fase 1. Para las campañas sostenidas incorporar muestreo DIMM, que no estaba en el watchdog original. La elección de backend sigue pendiente de pruebas comparables con Gemma y repeticiones.
+
 ## 2026-12-21 (UTC) · Campaña repetida y cierre de la referencia Ollama/ROCm
 
 **Estado:** completada la referencia reproducible de fase 1 en los tres Gemma instalados. Siguiente fase, comparación de runtimes en un entorno aislado con los mismos pesos y condiciones. La calidad exploratoria y las limitaciones de caché se conservarán como parte de la interpretación.
