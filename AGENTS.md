@@ -33,7 +33,7 @@
 
 ## Arquitectura y convenciones del gateway
 
-- La API pública incluye `/v1/models`, `/v1/models/:id` y `/v1/chat/completions`. Consultar [docs/openai-api.md](docs/openai-api.md). Ambos endpoints de generación comparten un único servicio de inferencia y cola de admisión por aplicación. Consultar [docs/model-routing.md](docs/model-routing.md) para el catálogo declarativo, los perfiles y las verificaciones de identidad, contexto y memoria. Los alias solo pueden seleccionar candidatos declarados y validados; las alternativas se prueban antes del despacho.
+- La API pública incluye `/v1/models`, `/v1/models/:id` y `/v1/chat/completions`. Consultar [docs/openai-api.md](docs/openai-api.md). Ambos endpoints de generación comparten un único servicio de inferencia y cola de admisión por aplicación. Consultar [docs/model-routing.md](docs/model-routing.md) para el catálogo declarativo, los perfiles y las verificaciones de identidad, contexto y memoria. Los alias solo pueden seleccionar candidatos declarados y validados; las alternativas se prueban antes del despacho. Consultar [docs/llama-provider.md](docs/llama-provider.md) para el gestor llama.cpp opcional. Hasta validar la integración de OpenWebUI, llama.cpp se solicita explícitamente y las inferencias directas de administración deben coordinarse con el gateway.
 
 Mantener el código fuente TypeScript en `src/` y el JavaScript generado por el compilador en `dist/`. Usar `strict: true` y `module: NodeNext`.
 
@@ -44,7 +44,8 @@ Mantener el código fuente TypeScript en `src/` y el JavaScript generado por el 
 | `src/controllers/` | Gestionar el ciclo de vida HTTP, interpretar la petición, invocar servicios y construir respuestas HTTP o SSE. |
 | `src/services/` | Lógica de negocio, coordinación de inferencia, admisión, colas, concurrencia y procesamiento de resultados. Mantener los servicios independientes de Express. |
 | `src/domain/` | Tipos y contratos del dominio, validación de entradas y reglas de dominio. |
-| `src/providers/` | Integraciones con runtimes y otros proveedores externos, protocolos y normalización de respuestas. |
+| `src/providers/` | Integraciones con runtimes mediante la interfaz de inferencia común, protocolos y normalización de respuestas. |
+| `src/management/` | Gestor aislado de procesos llama.cpp, validación de artefactos, arranque y liberación de recursos. |
 | `src/config/` | Configuración del gateway, lectura y validación de variables de entorno y credenciales. |
 | `src/http/` | Middleware HTTP reutilizable, autenticación y utilidades de transporte como SSE. |
 | `src/errors/` | Clases de error compartidas y manejadores de errores HTTP, SSE y Express. |

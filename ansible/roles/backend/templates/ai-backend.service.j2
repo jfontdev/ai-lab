@@ -2,6 +2,10 @@
 Description=AI Backend (Node.js + Ollama proxy)
 After=network-online.target ollama.service
 Wants=network-online.target ollama.service
+{% if backend_llama_enabled | bool %}
+Requires=ai-lab-llama.service
+After=ai-lab-llama.service
+{% endif %}
 {% if ai_lab_manage_firewall | default(true) | bool %}
 Requires=ai-lab-firewall.service
 After=ai-lab-firewall.service
@@ -28,6 +32,11 @@ Environment={{ ('MODEL_CATALOG_JSON=' ~ (backend_model_catalog | to_json)) | rep
 {% endif %}
 Environment=HOST={{ backend_bind_host }}
 Environment=PORT={{ backend_port }}
+{% if backend_llama_enabled | bool %}
+LoadCredential=llama-manager-token:{{ backend_llama_manager_token_file }}
+Environment=LLAMA_MANAGER_TOKEN_FILE=%d/llama-manager-token
+Environment=LLAMA_MANAGER_URL=http://127.0.0.1:{{ backend_llama_manager_port }}
+{% endif %}
 LoadCredential=backend-api-key:{{ backend_api_key_file }}
 Environment=BACKEND_API_KEY_FILE=%d/backend-api-key
 {% if backend_tls_enabled | bool %}

@@ -325,6 +325,87 @@
   notify: Restart ai-backend
   when: (backend_deployed.content | default('') | b64decode | trim) != backend_deployment_fingerprint
 
+# The optional GPU manager has its own identity and protected credentials.
+- name: Inspect llama manager credential files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - "{{ backend_llama_manager_config_file }}"
+    - "{{ backend_llama_manager_token_file }}"
+  register: backend_llama_credentials
+  when: backend_llama_enabled | bool
+  no_log: true
+
+- name: Require protected llama manager credential files
+  ansible.builtin.assert:
+    that:
+      - backend_llama_credentials.results | selectattr('stat.exists') | list | length == 2
+      - backend_llama_credentials.results | selectattr('stat.isreg', 'defined') | selectattr('stat.isreg') | list | length == 2
+      - backend_llama_credentials.results | selectattr('stat.uid', 'defined') | selectattr('stat.uid', 'equalto', 0) | list | length == 2
+      - backend_llama_credentials.results | selectattr('stat.mode', 'defined') | selectattr('stat.mode', 'in', ['0400', '0600']) | list | length == 2
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  no_log: true
+
+- name: Read protected llama manager configuration
+  ansible.builtin.slurp:
+    src: "{{ backend_llama_manager_config_file }}"
+  register: backend_llama_config
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  no_log: true
+
+- name: Verify configured manager port
+  ansible.builtin.assert:
+    that:
+      - (backend_llama_config.content | b64decode | from_json).port | int == backend_llama_manager_port | int
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  no_log: true
+
+- name: Render llama manager systemd unit
+  ansible.builtin.template:
+    src: ai-lab-llama.service.j2
+    dest: /etc/systemd/system/ai-lab-llama.service
+    owner: root
+    group: root
+    mode: '0644'
+  when: backend_llama_enabled | bool
+  notify:
+    - Reload backend systemd
+    - Restart llama manager
+
+- name: Detect llama manager release or credential changes
+  ansible.builtin.set_fact:
+    backend_llama_fingerprint: "{{ ([backend_build_fingerprint, lookup('ansible.builtin.template', 'ai-lab-llama.service.j2') | hash('sha256')] + (backend_llama_credentials.results | map(attribute='stat.checksum') | list)) | join(':') | hash('sha256') }}"
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  no_log: true
+
+- name: Record llama manager deployment fingerprint
+  ansible.builtin.copy:
+    content: "{{ backend_llama_fingerprint }}\n"
+    dest: /var/lib/ai-lab/backend/llama-manager
+    owner: root
+    group: root
+    mode: '0644'
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  notify:
+    - Restart llama manager
+    - Restart ai-backend
+
+- name: Inspect optional manager unit when disabled
+  ansible.builtin.stat:
+    path: /etc/systemd/system/ai-lab-llama.service
+  register: backend_llama_unit
+  when: not backend_llama_enabled | bool
+
+- name: Stop and disable previously configured manager when opted out
+  ansible.builtin.systemd:
+    name: ai-lab-llama
+    state: stopped
+    enabled: false
+  when:
+    - not backend_llama_enabled | bool
+    - backend_llama_unit.stat.exists | default(false)
+
 # Render backend systemd unit with host-specific variables.
 - name: Render ai-backend systemd service
   template:
@@ -341,6 +422,13 @@
 # Apply unit changes and code changes before checking the endpoint.
 - name: Apply backend service handlers
   ansible.builtin.meta: flush_handlers
+
+- name: Enable and start optional llama manager
+  ansible.builtin.systemd:
+    name: ai-lab-llama
+    enabled: true
+    state: started
+  when: backend_llama_enabled | bool
 
 - name: Enable and start ai-backend service
   ansible.builtin.systemd:

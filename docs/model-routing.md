@@ -36,6 +36,8 @@ Todos los endpoints de generación comparten la misma cola. Dentro de la reserva
 
 Solo los rechazos de admisión anteriores al envío de inferencia permiten probar el siguiente candidato autorizado. Después del despacho, cualquier error se devuelve al cliente. Las decisiones y alternativas se emiten como JSON sin contenido de conversación. La respuesta OpenAI identifica el modelo realmente ejecutado.
 
+El proveedor llama.cpp se habilita opcionalmente para selecciones explícitas, con una entrada que identifica la revisión y el dispositivo GPU. Consultar [llama-provider.md](llama-provider.md). Los alias siguen seleccionando exclusivamente Ollama durante esta fase.
+
 ## Configuración
 
 El catálogo compilado es el valor predeterminado. Para sustituirlo, proporcionar un objeto JSON completo en `MODEL_CATALOG_JSON` (por ejemplo `MODEL_CATALOG_JSON="$(cat catalogue.json)" npm start`). En Ansible, la variable opcional `backend_model_catalog` acepta el mismo objeto; el valor null mantiene el catálogo compilado. La configuración se valida al inicio. Cada perfil contiene una lista de IDs declarados, que puede estar vacía para deshabilitarlo.

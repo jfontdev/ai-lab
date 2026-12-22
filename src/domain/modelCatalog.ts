@@ -8,6 +8,7 @@ export interface ModelEntry {
   id: string;
   provider: string;
   runtimeVersion: string;
+  device?: 'Vulkan0' | 'ROCm0';
   tag: string;
   digest: string;
   quantization: string;
@@ -87,6 +88,12 @@ const isEntry = (value: unknown): value is ModelEntry => {
     !/^[a-f0-9]{64}$/.test(value.digest) ||
     !nonEmptyString(value.quantization)
   ) {
+    return false;
+  }
+
+  // llama.cpp benchmark evidence identifies a specific GPU backend.
+  if ((value.provider === 'llama.cpp' || value.device !== undefined)
+      && value.device !== 'Vulkan0' && value.device !== 'ROCm0') {
     return false;
   }
 

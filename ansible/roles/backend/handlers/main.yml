@@ -4,6 +4,11 @@
   ansible.builtin.systemd:
     daemon_reload: true
 
+- name: Restart llama manager
+  ansible.builtin.systemd:
+    name: ai-lab-llama
+    state: restarted
+
 - name: Restart ai-backend
   ansible.builtin.systemd:
     name: ai-backend

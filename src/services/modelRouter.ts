@@ -31,9 +31,9 @@ const profileEntries = (config: BackendConfig, profile: RoutingProfile): ModelEn
   });
 
 /** Check validated capabilities and context capacity before contacting the runtime. */
-const checkCapabilities = (config: BackendConfig, entry: ModelEntry, chat?: InferenceInput): void => {
+const checkCapabilities = (config: BackendConfig, entry: ModelEntry, chat?: InferenceInput, provider = 'ollama'): void => {
   // Only validated entries supported by the current text provider can be routed.
-  if (!entry.enabled || !entry.compatible || entry.provider !== 'ollama' || !entry.capabilities.includes('text')) {
+  if (!entry.enabled || !entry.compatible || entry.provider !== provider || !entry.capabilities.includes('text')) {
     throw new HttpError(422, 'Model does not support text inference in this gateway');
   }
 
@@ -155,13 +155,19 @@ const routeModel = async (
     return model;
   }
 
+  // Automatic cross-runtime selection remains disabled until gateway integration is validated.
+  const entries = profileEntries(config, requested).filter(entry => entry.provider === 'ollama');
+
+  if (!entries.length) {
+    throw new HttpError(404, 'No configured model candidates');
+  }
+
   // Capture one inventory snapshot while the inference slot is held.
   const version = await runtimeVersion(config, signal);
   const models = await listModels(config, '/api/tags', signal);
   const residents = await listModels(config, '/api/ps', signal);
 
   // Only the auto profile uses dynamic ranking; other profiles preserve configured order.
-  const entries = profileEntries(config, requested);
   const candidates = requested === 'auto'
     ? autoOrder(entries, residents, chat)
     : entries;
@@ -223,4 +229,4 @@ const routeModel = async (
   throw lastError ?? new HttpError(404, 'No configured model candidates');
 };
 
-export { routeModel, findEntry, findEntryByTag, profileEntries, availableEntry };
+export { routeModel, findEntry, findEntryByTag, profileEntries, availableEntry, checkCapabilities };

@@ -398,4 +398,4 @@ const admitModel = async (
   return model.name;
 };
 
-export { readNdjson, modelName, admitModel, checkedFetch, listModels, checkInstalledModel, runtimeVersion };
+export { readNdjson, modelName, admitModel, checkedFetch, listModels, checkInstalledModel, runtimeVersion, availableMemory, availableVram };

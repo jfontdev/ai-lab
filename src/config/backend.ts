@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { llamaReference } from './llamaCatalog.js';
 import { defaultCatalog } from './modelCatalog.js';
 import { parseCatalog, type ModelCatalog } from '../domain/modelCatalog.js';
 import { modelName } from '../providers/ollama.js';
@@ -7,6 +8,8 @@ import { modelName } from '../providers/ollama.js';
 const GiB = 1024 ** 3;
 
 export interface BackendConfig {
+  /** Optional authenticated loopback management service. */
+  llamaManager: { url: URL; token: string } | null;
   /** Validated model catalogue and routing policies. */
   catalog: ModelCatalog;
   /** HTTP listening address. */
@@ -130,6 +133,27 @@ const securitySettings = (env: NodeJS.ProcessEnv, host: string): Pick<BackendCon
   return { apiKeyDigest, tls };
 };
 
+/** Require both a loopback manager address and its dedicated credential. */
+const llamaSettings = (env: NodeJS.ProcessEnv): BackendConfig['llamaManager'] => {
+  if (!env.LLAMA_MANAGER_URL && !env.LLAMA_MANAGER_TOKEN_FILE) {
+    return null;
+  }
+
+  if (!env.LLAMA_MANAGER_URL || !env.LLAMA_MANAGER_TOKEN_FILE) {
+    throw new Error('Both llama manager settings are required');
+  }
+
+  const url = new URL(env.LLAMA_MANAGER_URL);
+  const token = readCredential(env.LLAMA_MANAGER_TOKEN_FILE, 'LLAMA_MANAGER_TOKEN_FILE').toString('utf8').trim();
+
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password
+      || !/^[A-Za-z0-9._~-]{32,256}$/.test(token)) {
+    throw new Error('Invalid llama manager configuration');
+  }
+
+  return { url, token };
+};
+
 /**
  * Loads runtime settings, including the memory budget measured on the GEEKOM.
  * @param env Environment variables.
@@ -152,14 +176,21 @@ const loadConfig = (env: NodeJS.ProcessEnv = process.env): BackendConfig => {
 
   const host = env.HOST || '127.0.0.1';
 
+  // The optional manager enables explicit selection of its benchmarked text artifact.
+  const llamaManager = llamaSettings(env);
+  const reference = llamaManager
+    ? { ...defaultCatalog, models: [...defaultCatalog.models, llamaReference] }
+    : defaultCatalog;
+
   // Validate a replacement catalogue before exposing any gateway endpoints.
   const catalog = parseCatalog(env.MODEL_CATALOG_JSON === undefined
-    ? defaultCatalog
+    ? reference
     : JSON.parse(env.MODEL_CATALOG_JSON));
 
   return {
     host,
     catalog,
+    llamaManager,
     ...securitySettings(env, host),
     port: integerSetting(env, 'PORT', 3000, 1, 65535),
 

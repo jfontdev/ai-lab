@@ -2,13 +2,17 @@ import type { BackendConfig } from '../config/backend.js';
 import { HttpError } from '../errors/httpError.js';
 import { profiles } from '../domain/modelCatalog.js';
 import { listModels, checkInstalledModel, runtimeVersion } from '../providers/ollama.js';
+import { createLlamaCppProvider } from '../providers/llamaCppProvider.js';
+import { eligibleLlama } from './inferenceCoordinator.js';
 import { availableEntry, findEntryByTag, profileEntries } from './modelRouter.js';
 
 /** Describe installed models and aliases eligible under the static admission policy. */
 const availableModels = async (config: BackendConfig, signal: AbortSignal) => {
   // Discover actual installed artifacts and check runtime compatibility for registered models.
   const models = await listModels(config, '/api/tags', signal);
-  const version = config.catalog.models.length ? await runtimeVersion(config, signal) : '';
+  const version = config.catalog.models.some(entry => entry.provider === 'ollama')
+    ? await runtimeVersion(config, signal)
+    : '';
 
   const eligible = models.filter(model => {
     const entry = findEntryByTag(config, model.name);
@@ -45,6 +49,23 @@ const availableModels = async (config: BackendConfig, signal: AbortSignal) => {
       : 0,
     owned_by: 'ollama',
   }));
+
+  // Managed llama.cpp models are selectable explicitly during this phase.
+  if (config.llamaManager) {
+    const llama = createLlamaCppProvider(config.llamaManager);
+    const managed = await llama.listModels(signal);
+
+    for (const entry of config.catalog.models) {
+      if (eligibleLlama(config, entry, managed)) {
+        available.push({
+          id: entry.id,
+          object: 'model',
+          created: 0,
+          owned_by: 'llama.cpp',
+        });
+      }
+    }
+  }
 
   // Advertise aliases only when at least one configured candidate is statically eligible.
   for (const profile of profiles) {
