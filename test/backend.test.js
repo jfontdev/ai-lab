@@ -1,12 +1,12 @@
-const { describe, it } = require('node:test');
-const assert = require('node:assert/strict');
-const http = require('node:http');
-const { once, EventEmitter } = require('node:events');
-const { setTimeout: delay } = require('node:timers/promises');
-const { createApp, loadConfig } = require('../server');
-const { readNdjson, metrics } = require('../lib/ollama');
-const { frameSse, writeSse } = require('../lib/sse');
-const { ChatQueue } = require('../lib/chat-queue');
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { once, EventEmitter } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createApp, loadConfig } from '../server.js';
+import { readNdjson, metrics } from '../lib/ollama.js';
+import { frameSse, writeSse } from '../lib/sse.js';
+import { ChatQueue } from '../lib/chat-queue.js';
 
 const terminal = {
   done: true, done_reason: 'stop', prompt_eval_count: 21, prompt_eval_cached_count: 5,

@@ -1,6 +1,6 @@
 # Backend de inferencia (fase 3)
 
-Backend CommonJS con Express y Node.js 22. El proveedor actual es Ollama. El ejecutor de benchmarks permanece independiente.
+Backend con módulos ES nativos de Node.js 22 o superior y Express. El proveedor actual es Ollama. El ejecutor de benchmarks permanece independiente.
 
 ## API HTTP
 

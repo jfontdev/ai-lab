@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "description": "backend for an ai chat",
   "main": "server.js",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test",
     "start": "node server.js"

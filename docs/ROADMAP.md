@@ -73,7 +73,7 @@ Consultar el inventario de disponibilidad y fuentes en PROGRESS.md. Prioridad pr
 
 ## Fase 3 · Backend fiable (0.3.x)
 
-**Avance 2026-12-22:** implementación CommonJS completada y validada con 23 pruebas automatizadas, smoke E2B en puerto 13000 con métricas terminales exactas y cancelación real con liberación del modelo. Admisión por inventario, memoria y residencia, cola acotada, selección de modelo mediante `OLLAMA_MODEL` y modo SSE JSON optativo. Ver [contrato y configuración](BACKEND.md) y [PROGRESS.md](PROGRESS.md). Pendiente revisión/merge y despliegue acordado.
+**Avance 2026-12-22:** backend de streaming implementado y validado con 23 pruebas automatizadas, smoke E2B en puerto 13000 con métricas terminales exactas y cancelación real con liberación del modelo. Usa módulos ES nativos de Node.js 22 o superior. Incluye admisión por inventario, memoria y residencia, cola acotada, selección de modelo mediante `OLLAMA_MODEL` y modo SSE JSON optativo. Ver [contrato y configuración](BACKEND.md) y [PROGRESS.md](PROGRESS.md). Pendiente revisión/merge y despliegue acordado.
 
 Rama sugerida `fix/backend-streaming`. Se puede desarrollar y probar con un upstream simulado mientras se completa una campaña de benchmarks. Mantener JS inicialmente para acotar el cambio y minimizar regresiones.
 

@@ -1,8 +1,9 @@
-const express = require('express');
-const { performance } = require('node:perf_hooks');
-const { HttpError, readNdjson, metrics, modelName, admitModel, checkedFetch } = require('./lib/ollama');
-const { ChatQueue } = require('./lib/chat-queue');
-const { frameSse, writeSse } = require('./lib/sse');
+import express from 'express';
+import { performance } from 'node:perf_hooks';
+import { pathToFileURL } from 'node:url';
+import { HttpError, readNdjson, metrics, modelName, admitModel, checkedFetch } from './lib/ollama.js';
+import { ChatQueue } from './lib/chat-queue.js';
+import { frameSse, writeSse } from './lib/sse.js';
 
 const GiB = 1024 ** 3;
 
@@ -262,11 +263,11 @@ const createApp = (config = loadConfig(), { getAvailableMemory, getAvailableVram
 };
 
 // Start the server only when invoked directly; importing the factory is safe for tests.
-if (require.main === module) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const config = loadConfig();
   createApp(config).listen(config.port, config.host, () => {
     console.log(`AI streaming backend listening on ${config.host}:${config.port}`);
   });
 }
 
-module.exports = { createApp, loadConfig };
+export { createApp, loadConfig };

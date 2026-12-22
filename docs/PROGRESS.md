@@ -11,6 +11,7 @@
 
 - Se documentaron las funciones JavaScript y los contratos con JSDoc, comentarios de línea para la lógica relevante y separación visual de bloques. La convención se registra en `AGENTS.md` para sesiones futuras.
 - Convención ampliada: funciones y callbacks usan arrow functions cuando no requieren sintaxis de generador ni `this` dinámico. Los 23 tests se organizan con `describe` y nombres Given/When/Then usando el `node:test` integrado; `npm test` volvió a pasar (23/23) tras el cambio.
+- Migración a módulos ES nativos: imports/exports explícitos, extensiones `.js` en módulos locales y ejecución directa detectada mediante `import.meta.url`/`pathToFileURL`, sin depender de APIs experimentales. Requiere Node.js 22 o superior.
 
 ### Pruebas reales de integración (puerto 13000)
 
