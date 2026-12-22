@@ -13,7 +13,14 @@ const terminal = {
   eval_count: 16, load_duration: 500_000_000, prompt_eval_duration: 80_000_000,
   eval_duration: 2_000_000_000, total_duration: 2_700_000_000,
 };
+
+/**
+ * Encodes a simulated Ollama record using the native NDJSON delimiter.
+ * @param {Record<string, unknown>} value Upstream record.
+ * @returns {string} JSON followed by a newline.
+ */
 const record = value => JSON.stringify(value) + '\n';
+
 const installed = [
   { name: 'gemma4:e4b', size: 9000 },
   { name: 'gemma4:e2b', size: 6000 },
@@ -22,35 +29,57 @@ const installed = [
   { name: 'cloud:latest', size: 100, remote_host: 'https://example.invalid' },
 ];
 
+/**
+ * Starts a test server on an ephemeral loopback port.
+ * @param {http.Server} server HTTP server.
+ * @returns {Promise<string>} Local base URL.
+ */
 async function listen(server) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
+
   return `http://127.0.0.1:${server.address().port}`;
 }
 
+/**
+ * Builds a simulated Ollama and an isolated backend, with automatic test cleanup.
+ * @param {import('node:test').TestContext} t Test context.
+ * @param {Object} [options] Overrides for upstream behavior and configuration.
+ * @param {NodeJS.ProcessEnv} [options.env] Environment setting overrides.
+ * @param {(req: http.IncomingMessage, res: http.ServerResponse, payload: Object) => void|Promise<void>} [options.generate] Simulated generation handler.
+ * @param {() => Promise<number>} [options.getAvailableMemory] Simulated general memory reader.
+ * @param {() => Promise<number|null>} [options.getAvailableVram] Simulated GPU memory reader.
+ * @returns {Promise<Object>} Test client, mutable inventory and recorded upstream calls.
+ */
 async function fixture(t, options = {}) {
   const calls = [];
   const routes = [];
   const state = { residents: [], models: installed };
+
   const upstream = http.createServer(async (req, res) => {
     routes.push(req.url);
+
     if (req.url === '/api/tags' || req.url === '/api/ps') {
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ models: req.url === '/api/tags' ? state.models : state.residents }));
       return;
     }
+
     if (req.url !== '/api/generate') {
       res.writeHead(404).end();
       return;
     }
+
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const payload = JSON.parse(Buffer.concat(chunks).toString());
     calls.push(payload);
+
     if (options.generate) return options.generate(req, res, payload);
     res.setHeader('content-type', 'application/x-ndjson');
     res.end(record({ response: 'hello', done: false }) + record(terminal));
   });
+
   const upstreamUrl = await listen(upstream);
   const config = loadConfig({ OLLAMA_URL: upstreamUrl, OLLAMA_MAX_MODEL_BYTES: '20000', ...options.env });
   const app = createApp(config, {
@@ -59,6 +88,8 @@ async function fixture(t, options = {}) {
   });
   const backend = http.createServer(app);
   const base = await listen(backend);
+
+  // Close keep-alive connections as well to keep the test runner independent of socket timers.
   t.after(async () => {
     const closing = [backend, upstream].map(server => new Promise(resolve => {
       server.close(resolve);
@@ -66,14 +97,22 @@ async function fixture(t, options = {}) {
     }));
     await Promise.all(closing);
   });
+
   const chat = (body, signal) => fetch(`${base}/chat`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal,
   });
+
   return { chat, base, calls, state, routes };
 }
 
+/**
+ * Parses the SSE format emitted by the backend for response assertions.
+ * @param {string} text Complete response text.
+ * @returns {{event: string, data: string}[]} Parsed events in stream order.
+ */
 function events(text) {
   assert.ok(text.endsWith('\n\n'), 'each stream must end at an SSE event boundary');
+
   return text.trimEnd().split('\n\n').map(frame => {
     const lines = frame.split('\n');
     return {
@@ -83,9 +122,14 @@ function events(text) {
   });
 }
 
+/**
+ * Creates a test-controlled synchronization point for concurrent requests.
+ * @returns {{promise: Promise<void>, resolve: () => void}} Promise and its resolver.
+ */
 function deferred() {
   let resolve;
   const promise = new Promise(done => { resolve = done; });
+
   return { promise, resolve };
 }
 
@@ -98,7 +142,9 @@ test('NDJSON handles every UTF-8 byte separately, CRLF, multiple lines and final
     controller.close();
   } });
   const parsed = [];
+
   for await (const item of readNdjson(body)) parsed.push(item);
+
   assert.deepEqual(parsed, values);
 });
 
@@ -144,6 +190,7 @@ test('health and legacy prompt-only chat use configured default and actual termi
   const f = await fixture(t, { generate: async (req, res) => {
     res.setHeader('content-type', 'application/x-ndjson');
     const first = Buffer.from(record({ response: 'Hello ñ🌱\nsecond line', done: false }));
+    // Split inside the emoji to simulate an incomplete multibyte HTTP chunk.
     const split = first.indexOf(Buffer.from('🌱')) + 1;
     res.write(first.subarray(0, split));
     await delay(5);
@@ -155,9 +202,11 @@ test('health and legacy prompt-only chat use configured default and actual termi
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /text\/event-stream/);
   const stream = events(await response.text());
+
   assert.deepEqual(stream.slice(0, 2).map(e => e.data), ['Hello ñ🌱\nsecond line', '!']);
   assert.equal(stream[2].event, 'metrics');
   const result = JSON.parse(stream[2].data);
+
   assert.equal(result.eval_count, 16);
   assert.equal(result.generation_tps, 8);
   assert.equal(result.prefill_tps, 200);
@@ -342,6 +391,8 @@ test('HTTP concurrency serializes generation and returns 429 when the queue is f
   const first = f.chat({ prompt: 'first' });
   await firstStarted.promise;
   const second = f.chat({ prompt: 'second' });
+
+  // The second request should wait while the simulated first inference is blocked.
   await delay(40);
   assert.equal(f.calls.length, 1);
   const excess = await f.chat({ prompt: 'excess' });
@@ -367,6 +418,7 @@ test('disconnecting a queued HTTP client frees its place without starting upstre
   const controller = new AbortController();
   const queued = f.chat({ prompt: 'cancel-queued' }, controller.signal);
   await delay(30);
+  // Confirm the cancelled request had occupied the only waiting slot.
   const saturated = await f.chat({ prompt: 'saturated' });
   assert.equal(saturated.status, 429);
   await saturated.json();

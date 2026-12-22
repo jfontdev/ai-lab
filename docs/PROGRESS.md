@@ -9,6 +9,8 @@
 - Las métricas se obtienen del registro terminal nativo; se separan recuentos, prefill, generación, carga, TTFT visible/pensamiento, cola, admisión y tiempo total del handler. Campos faltantes o tasas indefinidas se conservan como `null`.
 - **Pruebas automatizadas:** `npm ci --offline --omit=dev --no-audit --no-fund` y `npm test` (23/23) con upstream HTTP simulado, incluidos UTF-8 byte a byte, JSON inválido, framing SSE, backpressure, terminal sin salto final, error HTTP, cancelación del cliente y de espera, deadline, contadores y admisión de memoria/modelo. Los benchmarks Python existentes se validan por separado.
 
+- Se documentaron las funciones JavaScript y los contratos con JSDoc, comentarios de línea para la lógica relevante y separación visual de bloques. La convención se registra en `AGENTS.md` para sesiones futuras.
+
 ### Pruebas reales de integración (puerto 13000)
 
 Se utilizó un backend temporal sobre loopback y E2B con `OLLAMA_KEEP_ALIVE=0`, contexto 4096, `think=false`; los servicios activos permanecieron disponibles. La guarda de la campaña del benchmark permaneció activa (mínimo 1 GiB RAM durante ejecución, crecimiento de swap ≤256 MiB, temperaturas según sensores). Un proxy HTTP transparente de prueba conservó los campos terminales del mismo request para comprobar los datos del backend. La solicitud del Qwen Q8 local de 36,90 GB obtuvo HTTP 422 antes de invocar generación. El prompt sintético `Answer with exactly the word OK.` devolvió `OK`, con un único `[DONE]`.
