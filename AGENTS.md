@@ -19,9 +19,11 @@
 
 ## Desarrollo y validación
 
-- `server.js` es el backend CommonJS actual. `package.json` define `npm start`; el `npm test` original es un placeholder. El backend escucha en el puerto 3000 y Ollama en 11434. OpenWebUI usa 8080 y Qdrant 6333.
+- `server.js` es el backend con módulos ES nativos de Node.js 26. Usar la versión fijada en `.nvmrc`; `package.json` declara el motor compatible y define `npm start` y `npm test` con `node --test`. El backend escucha en el puerto 3000 y Ollama en 11434. OpenWebUI usa 8080 y Qdrant 6333.
 - Antes de optimizar, registrar versiones, modelo y digest, cuantización, tamaño y contexto real, backend de GPU, carga de sistema, condiciones de muestreo y métricas. Separar carga del modelo, prefill, TTFT, generación y latencia total. Las métricas de Ollama están en el registro NDJSON terminal y sus duraciones se expresan en nanosegundos.
 - Para comparar runtimes usar los mismos pesos cuando sea viable, prompts, plantillas, contexto, semillas, límite de salida y condiciones de caché. Repetir y conservar resultados brutos. Los números publicados por otros equipos sirven de referencia, no como mediciones propias.
+- Usar arrow functions para funciones y callbacks cuando el flujo no requiera semántica de generador ni enlace dinámico de `this`. Organizar los tests con `describe` y estructura Given/When/Then mediante `node:test`.
+- En código JavaScript, documentar funciones, métodos y contratos con JSDoc (`@param`, `@returns`, `@throws` cuando corresponda). Usar comentarios de línea para explicar decisiones, invariantes y lógica no evidente. Separar bloques lógicos dentro de las funciones y métodos con líneas en blanco para facilitar la lectura. Mantener la documentación alineada con el comportamiento.
 - Corregir el streaming y sus métricas con pruebas de fragmentación NDJSON/UTF-8, framing SSE, errores HTTP, desconexiones, backpressure, cancelación y concurrencia. Mantener `/health` y el contrato existente de `/chat` durante la transición; documentar cambios observables.
 - Validar Ansible en perfiles local y remoto con `--syntax-check` y, en un entorno de prueba, convergencia e idempotencia. Inventariar mounts, puertos y configuración efectiva antes de reconciliar recursos. Consultar `ansible/README.md` y `ansible/VERIFY.md`.
 

@@ -1,5 +1,38 @@
 # AI Lab · Registro de progreso
 
+## 2026-12-22 (UTC) · Backend fiable (fase 3)
+
+**Rama:** `fix/backend-streaming` desde `main` (`94206b9`, merge de los benchmarks compactos). Desarrollo en `~/ai-lab-experiments/backend`, Node.js 22.22.3 y Ollama 0.20.5. El checkout de producción no se ha actualizado ni reiniciado.
+
+- El parser NDJSON conserva registros parciales y el estado UTF-8 entre chunks, procesa el último registro sin salto de línea y falla explícitamente ante registros inválidos, error upstream o final prematuro. Framing SSE correcto con modo texto compatible, modo JSON optativo, evento `metrics` estructurado y `[DONE]` solo al completar. La escritura espera `drain` y la desconexión/caducidad cancela el upstream y libera el lector y la cola.
+- Selección por `model` opcional y variable `OLLAMA_MODEL` (fallback E4B según política de Ansible, sustituyendo el anterior `llama3` fijo). Admisión de tags locales, lista permitida opcional, límite 20 GiB de artefacto, 2 GiB de RAM disponible y reserva estimada de 2 GiB de VRAM en carga fría. Una solicitud activa y una espera FIFO por defecto; no se solicita carga si otro modelo está residente. Contexto 4096 y residencia 30s por defecto. La cola está limitada al proceso backend y la comprobación de Ollama es puntual. Las variables, cambios observables, errores y recuperación están documentados en [BACKEND.md](BACKEND.md).
+- Las métricas se obtienen del registro terminal nativo; se separan recuentos, prefill, generación, carga, TTFT visible/pensamiento, cola, admisión y tiempo total del handler. Campos faltantes o tasas indefinidas se conservan como `null`.
+- **Pruebas automatizadas:** `npm ci --offline --omit=dev --no-audit --no-fund` y `npm test` (23/23) con upstream HTTP simulado, incluidos UTF-8 byte a byte, JSON inválido, framing SSE, backpressure, terminal sin salto final, error HTTP, cancelación del cliente y de espera, deadline, contadores y admisión de memoria/modelo. Los benchmarks Python existentes se validan por separado.
+
+- Se documentaron las funciones JavaScript y los contratos con JSDoc, comentarios de línea para la lógica relevante y separación visual de bloques. La convención se registra en `AGENTS.md` para sesiones futuras.
+- Convención ampliada: funciones y callbacks usan arrow functions cuando no requieren sintaxis de generador ni `this` dinámico. Los 23 tests se organizan con `describe` y nombres Given/When/Then usando el `node:test` integrado; `npm test` volvió a pasar (23/23) tras el cambio.
+- Migración a módulos ES nativos: imports/exports explícitos, extensiones `.js` en módulos locales y ejecución directa detectada mediante `import.meta.url`/`pathToFileURL`, sin depender de APIs experimentales. La base del proyecto ahora es Node.js 26 LTS, fijada en `.nvmrc`.
+- La fuente oficial de Node.js marca 26 como LTS; el último parche consultado es v26.15.1. Esta máquina solo expone Node v22.22.3 en PATH, por lo que las pruebas de esta sesión aún no se han repetido bajo Node 26. No se instaló ni cambió el runtime global ni el servicio activo.
+
+### Pruebas reales de integración (puerto 13000)
+
+Se utilizó un backend temporal sobre loopback y E2B con `OLLAMA_KEEP_ALIVE=0`, contexto 4096, `think=false`; los servicios activos permanecieron disponibles. La guarda de la campaña del benchmark permaneció activa (mínimo 1 GiB RAM durante ejecución, crecimiento de swap ≤256 MiB, temperaturas según sensores). Un proxy HTTP transparente de prueba conservó los campos terminales del mismo request para comprobar los datos del backend. La solicitud del Qwen Q8 local de 36,90 GB obtuvo HTTP 422 antes de invocar generación. El prompt sintético `Answer with exactly the word OK.` devolvió `OK`, con un único `[DONE]`.
+
+| Métrica | Ollama terminal | Backend |
+|---|---:|---:|
+| Prompt tokens | 16 | 16 |
+| Tokens generados | 2 | 2 |
+| Carga | 3655784112 ns | 3,655784112 s |
+| Evaluación de prompt | 55457476 ns | 0,055457476 s |
+| Generación | 41012093 ns | 0,041012093 s |
+| Total nativo | 3840205838 ns | 3,840205838 s |
+| TTFT visible | — | 3,802930131 s |
+| Tiempo total handler | — | 3,848898971 s |
+
+Los recuentos y duraciones coinciden exactamente tras convertir ns; la tasa de generación del ejemplo es 48,77 tok/s (solo dos tokens; no se usa como benchmark). La prueba final no registró crecimiento de swap; pico DIMM 44,75 °C, RAM disponible mínima 4,24 GiB. La prueba anterior del mismo procedimiento también pasó (76,3 MB de crecimiento de swap, bajo el umbral). En una prueba real independiente, desconectar tras el primer delta de una solicitud de lista larga provocó la liberación de E2B en el siguiente sondeo (259 ms observados, intervalo de 250 ms), sin crecimiento de swap. Se conservan aquí las métricas compactas; las pruebas automatizadas no requieren GPU.
+
+**Estado:** listo para revisión de código. Siguiente fase de implementación: Ansible y seguridad, después de incorporar esta rama. El despliegue del backend requiere una ventana acordada e instrucciones de recuperación verificadas.
+
 El cierre de la comparación de runtimes conserva en Git los [resultados compactos](../benchmarks/baselines/runtime-comparison.csv) y el [índice de campañas](../benchmarks/baselines/runtime-campaigns.csv). Los informes completos, logs, muestras y huellas por tensor están en el [commit de evidencia archivado](https://github.com/jfontdev/ai-lab/tree/acdee90ed5665e69e56ffde42c868d825b91c9bd/benchmarks/baselines). La rama `feat/llama-cpp-benchmarks-review` es la rama de integración; `feat/llama-cpp-benchmarks` conserva el archivo completo.
 
 ## 2026-12-22 (UTC) · Cierre de la comparación de runtimes Gemma 4
