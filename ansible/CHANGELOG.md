@@ -6,20 +6,33 @@ The format follows Keep a Changelog style and uses Semantic Versioning.
 
 ## [Unreleased]
 
-- Add isolated LXD rehearsal inventory, read-only deployment preflight, protected TLS/token bundle tools, verified quiescent backups and initial deployment rollback.
-- Preserve the original Qdrant container during port migration and require its verified backup before creating a replacement.
-- Verify full fresh and migrated convergence, including zero-change repeat runs and successful rollback in Ubuntu 24.04 VM.
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- Isolated LXD rehearsal inventory, read-only deployment preflight, protected TLS/token bundle tools, verified quiescent backups and initial deployment rollback.
+- Ollama runtime policy, inventory-aware model pulls and bounded boot warmup.
+- Dedicated LAN firewall table and explicit, guarded Qdrant port migration with a verified backup and preserved original container.
+
+### Changed
+
+- Provision Node.js 26.15.1 from a versioned official archive with pinned SHA-256 and explicitly select it for npm and the backend service.
+- Pin reference Docker packages, image digests, Ansible collections and Ollama release archives.
+- Preserve existing container data mounts and settings through explicit configuration checks.
+- Use dependency and deployment fingerprints for backend installation and service restart handlers, with HTTP health checks.
+- Verify fresh and migrated convergence, including zero-change repeat runs, successful rollback in Ubuntu 24.04 VM, and ROCm inference on the deployed GEEKOM.
+
+### Fixed
+
+- Reuse the existing Docker apt source, archive the known generated duplicate before apt runs, and verify the signing key with a disposable GPG home.
+- Resume an interrupted initial deployment using its existing verified backup without quiescing data services again.
+- Reload systemd before service restarts and preserve Ollama's writable data home under service isolation.
+
+### Security
 
 - Require HTTPS and Bearer authentication for the LAN backend, with systemd credentials and a dynamic service user.
-- Prepare a dedicated LAN firewall table, loopback-only Ollama/Qdrant and a guarded Qdrant port migration.
-- Check OpenWebUI authentication, enforce SSH host-key verification and preserve existing home/alias settings.
-
-- Preserve existing container data mounts and settings through explicit configuration checks.
-- Add Ollama runtime policy, inventory-aware model pulls and bounded boot warmup.
-- Use dependency and deployment fingerprints for backend installation and service restart handlers, with HTTP health checks.
-
-- Provision Node.js 26 from a versioned official archive with pinned SHA-256 and explicitly select it for npm and the backend service.
-- Pin reference Docker packages, image digests, Ansible collections and Ollama release archives.
+- Bind Ollama and Qdrant to IPv4 loopback; restrict the OpenWebUI and backend ports to the configured LAN.
+- Verify OpenWebUI authentication, enforce SSH host-key verification, preserve existing home/alias settings and avoid caching Ansible facts on disk.
 
 ## [0.2.1] - 2026-04-18
 
