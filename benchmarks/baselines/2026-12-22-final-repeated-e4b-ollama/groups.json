@@ -1,0 +1,88 @@
+[
+  {
+    "model": "gemma4:e4b",
+    "case_id": "cold",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 12.787601640166159,
+      "min": 12.787601640166159,
+      "max": 12.787601640166159,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 405.73128778173765,
+      "min": 405.73128778173765,
+      "max": 405.73128778173765,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 4.904279143000167,
+      "min": 4.904279143000167,
+      "max": 4.904279143000167,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 9.9344279930001,
+      "min": 9.9344279930001,
+      "max": 9.9344279930001,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 9.635631561279297,
+      "min": 9.635631561279297,
+      "max": 9.635631561279297,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e4b",
+    "case_id": "warm-same-prompt",
+    "phase": "warm-same-prompt",
+    "attempts": 3,
+    "successful": 3,
+    "generation_tps": {
+      "n": 3,
+      "median": 12.977517115478543,
+      "min": 12.961171464667649,
+      "max": 12.98752745175453,
+      "stdev": 0.013304292465929596
+    },
+    "prefill_tps": {
+      "n": 3,
+      "median": 1717.6136410255701,
+      "min": 1714.1246323742182,
+      "max": 1725.2634610733708,
+      "stdev": 5.697461904538511
+    },
+    "ttft_visible_s": {
+      "n": 3,
+      "median": 0.27481571299995267,
+      "min": 0.2627119609996953,
+      "max": 0.2750896110001122,
+      "stdev": 0.007068498804921339
+    },
+    "elapsed_s": {
+      "n": 3,
+      "median": 5.226424786999814,
+      "min": 5.210663560000285,
+      "max": 5.231287047000478,
+      "stdev": 0.010781048688106318
+    },
+    "peak_vram_gib": {
+      "n": 3,
+      "median": 9.635631561279297,
+      "min": 9.635631561279297,
+      "max": 9.635631561279297,
+      "stdev": 0.0
+    },
+    "quality_score": null
+  }
+]

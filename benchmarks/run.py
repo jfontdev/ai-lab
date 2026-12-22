@@ -266,6 +266,12 @@ def make_plan(corpus, targets, limits, repeats, quality):
                    "scorer": case["scorer"], "expected": case["expected"]}
 
 
+def cold_warm_plan(plan, warm_repeats):
+    cold, warm = plan[:2]
+    return [cold, *[{**warm, "repetition": repetition}
+                    for repetition in range(1, warm_repeats + 1)]]
+
+
 def gemma4_text_prompt(prompt):
     """Single user turn, no tools, images or thinking, matching Ollama v0.20.5."""
     return "<bos><|turn>user\n" + prompt.strip() + "<turn|>\n<|turn>model\n"
@@ -558,7 +564,8 @@ def parse_args(argv=None):
     parser.add_argument("--quality-only", action="store_true", help="Run only the versioned quality cases")
     parser.add_argument("--raw", action="store_true", help="Use literal prompts and matched llama-server sampling settings")
     parser.add_argument("--tokenizer-probe", action="store_true", help="Check simple literal input token counts with one output token")
-    parser.add_argument("--cold-warm-only", action="store_true", help="Only perform the first literal prompt and its identical warm repetition")
+    parser.add_argument("--cold-warm-only", action="store_true", help="Only perform the first literal prompt and its identical warm repetitions")
+    parser.add_argument("--warm-repeats", type=int, default=1, help="Number of identical warm requests in a cold-warm-only plan")
     parser.add_argument("--interval", type=float, default=0.25)
     parser.add_argument("--timeout", type=float, default=240)
     parser.add_argument("--start-ram-gib", type=float, default=2)
@@ -576,7 +583,9 @@ def parse_args(argv=None):
         parser.error("The tokenizer probe requires --raw")
     if args.tokenizer_probe and args.cold_warm_only:
         parser.error("Choose either tokenizer-probe or cold-warm-only")
-    positive = [args.repeats, args.interval, args.timeout, args.start_ram_gib, args.min_ram_gib,
+    if args.warm_repeats != 1 and not args.cold_warm_only:
+        parser.error("--warm-repeats requires --cold-warm-only")
+    positive = [args.repeats, args.warm_repeats, args.interval, args.timeout, args.start_ram_gib, args.min_ram_gib,
                 args.vram_reserve_gib, args.max_swap_growth_mib, args.max_temp_c, *args.limits]
     if any(not math.isfinite(value) or value <= 0 for value in positive):
         parser.error("Repetitions, limits, intervals, timeouts and resource thresholds must be finite and positive")
@@ -603,7 +612,7 @@ def campaign(args):
     if args.quality_only:
         plan = quality_only_plan(corpus, max(args.limits))
     elif args.cold_warm_only:
-        plan = plan[:2]
+        plan = cold_warm_plan(plan, args.warm_repeats)
     args.output.mkdir(parents=True, exist_ok=False)
     metadata = {"schema_version": 1, "started_utc": now(), "runtime": "Ollama",
                 "version": client.json("/api/version"), "url": client.base_url,

@@ -64,6 +64,6 @@ Los picos muestreados de memoria RAM/VRAM, swap y temperatura corresponden al eq
 
 La puntuación de calidad es un indicador de cumplimiento en cinco casos pequeños y sintéticos, insuficiente para inferir la calidad general de un modelo. Los prompts de rendimiento favorecen respuestas largas hasta el límite; si un modelo termina antes, se conservan `eval_count` y `done_reason`. Para comparar velocidades, revisar que la longitud efectiva de entrada/salida y la política de caché sean comparables.
 
-Para incorporar Vulkan o llama.cpp se mantendrán el corpus, los límites y la semántica de resultados. La comparación entre runtimes exigirá fijar los mismos pesos GGUF, plantillas y opciones compatibles, y verificar la aceleración efectiva de cada ejecución.
+La comparación con llama.cpp Vulkan y ROCm reutiliza el corpus, los límites y la semántica de resultados. Se fijan los pesos GGUF, plantillas y opciones compatibles y se comprueba la aceleración efectiva. Los nuevos modelos necesitan una auditoría de formato y tokenizer antes de reutilizar esta comparación. El modo `--cold-warm-only --warm-repeats 3` mide una petición fría y tres calientes idénticas, sin cambiar el comportamiento predeterminado de una repetición caliente.
 
 La preparación de binarios aislados y las primeras pruebas GPU están documentadas en [LLAMA_CPP.md](LLAMA_CPP.md).

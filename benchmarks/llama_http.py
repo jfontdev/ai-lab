@@ -18,7 +18,7 @@ from llama_bench import resolve_model, verified_artifact
 from run import (BenchmarkError, HERE, Host, Ollama, aggregate, append_json,
                  check_cold_budget, command as system_command, ensure_idle, make_plan, metrics, now,
                  safety_reason, sha256, summarize, tokenizer_probe_plan, write_json,
-                 gemma4_text_prompt, quality_only_plan, quality_score)
+                 gemma4_text_prompt, quality_only_plan, quality_score, cold_warm_plan)
 
 
 def sse_events(response):
@@ -37,6 +37,53 @@ def sse_events(response):
         data = "\n".join(lines)
         if data != "[DONE]":
             yield json.loads(data)
+
+
+GEMMA4_CHANNEL_OPEN = "<|channel>"
+GEMMA4_CHANNEL_CLOSE = "<channel|>"
+
+
+class Gemma4VisibleText:
+    """Discard marked thinking blocks in single-turn, tools-free chat."""
+
+    def __init__(self):
+        self.buffer = ""
+        self.in_channel = False
+        self.trim_after_channel = False
+
+    def feed(self, text, done=False):
+        self.buffer += text
+        visible = []
+        while self.buffer:
+            if self.trim_after_channel:
+                self.buffer = self.buffer.lstrip()
+                if not self.buffer:
+                    break
+                self.trim_after_channel = False
+            tag = GEMMA4_CHANNEL_CLOSE if self.in_channel else GEMMA4_CHANNEL_OPEN
+            before, found, after = self.buffer.partition(tag)
+            if found:
+                if self.in_channel:
+                    self.trim_after_channel = True
+                else:
+                    visible.append(before.rstrip())
+                self.buffer = after
+                self.in_channel = not self.in_channel
+                continue
+            if done:
+                if not self.in_channel:
+                    visible.append(self.buffer)
+                self.buffer = ""
+                break
+            overlap = next((length for length in range(len(tag) - 1, 0, -1)
+                            if self.buffer.endswith(tag[:length])), 0)
+            boundary = len(self.buffer) - overlap
+            if not self.in_channel:
+                boundary = len(self.buffer[:boundary].rstrip())
+                visible.append(self.buffer[:boundary])
+            self.buffer = self.buffer[boundary:]
+            break
+        return "".join(visible)
 
 
 def native_metrics(item):
@@ -128,7 +175,7 @@ def request_completion(client, guard, case, model, args, request_id):
     tokens = client.json("/tokenize", {"content": prompt, "add_special": not args.explicit_token_ids,
                                       "parse_special": True})["tokens"]
     payload = {"prompt": tokens if args.explicit_token_ids else prompt, "n_predict": case["num_predict"], "stream": True,
-               "cache_prompt": True, "temperature": 0, "seed": args.seed, "top_k": 64,
+               "cache_prompt": not args.disable_prompt_cache, "temperature": 0, "seed": args.seed, "top_k": 64,
                "top_p": 0.95, "min_p": 0, "repeat_penalty": 1.0, "id_slot": 0}
     record = {"request_id": request_id, "timestamp_utc": now(), "model": model["name"],
               "digest": model["digest"], "case": case, "prompt_sha256": sha256(case["prompt"]),
@@ -136,11 +183,14 @@ def request_completion(client, guard, case, model, args, request_id):
               "tokenized_prompt_sha256": sha256(json.dumps(tokens)), "ttft_first_s": None,
               "ttft_visible_s": None, "terminal": None, "status": "failed"}
     if args.gemma4_chat:
+        payload["preserved_tokens"] = [GEMMA4_CHANNEL_OPEN, GEMMA4_CHANNEL_CLOSE]
         record["rendered_prompt"] = prompt
         record["rendered_prompt_sha256"] = sha256(prompt)
     connection = client.connection(timeout=args.timeout)
     started = time.monotonic()
     parts = []
+    raw_parts = []
+    visibility = Gemma4VisibleText() if args.gemma4_chat else None
     try:
         connection.request("POST", "/completion", json.dumps(payload).encode("utf-8"),
                            {"Content-Type": "application/json"})
@@ -153,10 +203,18 @@ def request_completion(client, guard, case, model, args, request_id):
                 if item.get("error"):
                     raise BenchmarkError(f"llama-server completion error: {item['error']}")
                 content = item.get("content", "")
+                if not isinstance(content, str):
+                    raise BenchmarkError("Invalid native SSE content")
                 if content and record["ttft_first_s"] is None:
-                    record["ttft_first_s"] = record["ttft_visible_s"] = time.monotonic() - started
+                    record["ttft_first_s"] = time.monotonic() - started
+                done = item.get("stop") is True
+                if visibility is not None:
+                    raw_parts.append(content)
+                    content = visibility.feed(content, done=done)
+                if content and record["ttft_visible_s"] is None:
+                    record["ttft_visible_s"] = time.monotonic() - started
                 parts.append(content)
-                if item.get("stop") is True:
+                if done:
                     record["native_terminal"] = {key: item[key] for key in ("timings", "stop_type", "tokens_evaluated", "tokens_cached", "tokens_predicted", "truncated") if key in item}
                     terminal, measured = native_metrics(item)
                     record["terminal"] = terminal
@@ -173,6 +231,8 @@ def request_completion(client, guard, case, model, args, request_id):
         connection.close()
         record["elapsed_s"] = time.monotonic() - started
         record["output"] = "".join(parts)
+        if visibility is not None:
+            record["raw_output"] = "".join(raw_parts)
         record["memory_and_thermal"] = aggregate([{"elapsed_s": 0, **initial}, *guard.samples[sample_index:]])
     if "scorer" in case and record["status"] == "ok":
         record["quality_score"] = quality_score(case, record["output"])
@@ -212,7 +272,7 @@ def campaign(args):
     if args.quality_only:
         plan = quality_only_plan(corpus, max(args.limits))
     elif args.cold_warm_only:
-        plan = plan[:2]
+        plan = cold_warm_plan(plan, args.warm_repeats)
     args.output.mkdir(parents=True, exist_ok=False)
     metadata = {"schema_version": 1, "started_utc": now(), "runtime": "llama-server", "model": model,
                 "version": version.stdout + version.stderr, "devices": devices.stdout + devices.stderr,
@@ -266,14 +326,16 @@ def main():
     parser.add_argument("--derived-manifest", type=Path)
     parser.add_argument("--port", type=int, default=18081)
     parser.add_argument("--targets", type=int, nargs="+", choices=[128, 512, 2048], default=[128, 512, 2048])
-    parser.add_argument("--limits", type=int, nargs="+", choices=[128, 256], default=[128])
+    parser.add_argument("--limits", type=int, nargs="+", choices=[32, 64, 128, 256], default=[128])
     parser.add_argument("--repeats", type=int, default=1, choices=[1, 3, 5])
     parser.add_argument("--gemma4-chat", action="store_true", help="Render a single Gemma 4 user turn using the pinned Ollama format")
     parser.add_argument("--quality-only", action="store_true", help="Run only the versioned quality cases")
     parser.add_argument("--explicit-token-ids", action="store_true",
                         help="Tokenize without automatic special tokens and pass the exact IDs to /completion")
     parser.add_argument("--tokenizer-probe", action="store_true", help="Check simple literal input token counts with one output token")
-    parser.add_argument("--cold-warm-only", action="store_true", help="Only perform the first literal prompt and its identical warm repetition")
+    parser.add_argument("--cold-warm-only", action="store_true", help="Only perform the first literal prompt and its identical warm repetitions")
+    parser.add_argument("--warm-repeats", type=int, default=1, help="Number of identical warm requests in a cold-warm-only plan")
+    parser.add_argument("--disable-prompt-cache", action="store_true", help="Disable prompt cache reuse for native completion requests")
     parser.add_argument("--context", type=int, default=4096)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--timeout", type=int, default=240)
@@ -287,6 +349,8 @@ def main():
         parser.error("Choose quality-only or a reduced performance plan")
     if args.tokenizer_probe and args.cold_warm_only:
         parser.error("Choose either tokenizer-probe or cold-warm-only")
+    if args.warm_repeats < 1 or (args.warm_repeats != 1 and not args.cold_warm_only):
+        parser.error("Positive --warm-repeats requires --cold-warm-only when greater than one")
     if args.timeout <= 0 or args.context < max(args.targets) + max(args.limits) + 128:
         parser.error("Positive timeout and adequate context required")
     try:

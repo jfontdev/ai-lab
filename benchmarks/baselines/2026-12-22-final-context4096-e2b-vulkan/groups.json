@@ -1,0 +1,88 @@
+[
+  {
+    "model": "gemma4:e2b",
+    "case_id": "cold",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 22.005559154381377,
+      "min": 22.005559154381377,
+      "max": 22.005559154381377,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 1710.623929927112,
+      "min": 1710.623929927112,
+      "max": 1710.623929927112,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 1.3416883640002197,
+      "min": 1.3416883640002197,
+      "max": 1.3416883640002197,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 2.7960971379998227,
+      "min": 2.7960971379998227,
+      "max": 2.7960971379998227,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.7359466552734375,
+      "min": 1.7359466552734375,
+      "max": 1.7359466552734375,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "warm-same-prompt",
+    "phase": "warm-same-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 22.825806285941727,
+      "min": 22.825806285941727,
+      "max": 22.825806285941727,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 2245.6761915212987,
+      "min": 2245.6761915212987,
+      "max": 2245.6761915212987,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 1.0223759879991121,
+      "min": 1.0223759879991121,
+      "max": 1.0223759879991121,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 2.4244996460001857,
+      "min": 2.4244996460001857,
+      "max": 2.4244996460001857,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.7359466552734375,
+      "min": 1.7359466552734375,
+      "max": 1.7359466552734375,
+      "stdev": null
+    },
+    "quality_score": null
+  }
+]

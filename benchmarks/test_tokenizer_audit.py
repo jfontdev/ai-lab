@@ -5,7 +5,7 @@ import time
 import unittest
 from pathlib import Path
 
-from run import gemma4_text_prompt, parse_stream, quality_only_plan
+from run import BenchmarkError, cold_warm_plan, gemma4_text_prompt, parse_stream, quality_only_plan
 
 
 class ChatFormatTests(unittest.TestCase):
@@ -22,6 +22,13 @@ class ChatFormatTests(unittest.TestCase):
         self.assertEqual(record["output"], "sí")
         self.assertEqual(record["thinking"], "trace")
         self.assertEqual(record["terminal"]["eval_count"], 2)
+
+    def test_repeated_warm_plan_preserves_identical_prompt(self):
+        plan = [{"phase": "cold", "prompt": "same", "repetition": 1},
+                {"phase": "warm-same-prompt", "prompt": "same", "repetition": 1}]
+        repeated = cold_warm_plan(plan, 3)
+        self.assertEqual([x["repetition"] for x in repeated], [1, 1, 2, 3])
+        self.assertEqual([x["prompt"] for x in repeated], ["same"] * 4)
 
     def test_quality_plan_starts_cold_and_keeps_scorer(self):
         corpus = {"quality": [{"id": "one", "prompt": "a", "scorer": "exact", "expected": "b"},
@@ -63,5 +70,5 @@ class TokenizerMetadataTests(unittest.TestCase):
             derive.write_text_gguf(reader, reader.tensors, source, target, Guard(), native_tokenizer=True)
             checked = derive.verify_text_gguf(source, derive.snapshot(reader, reader.tensors), target, Guard(), native_tokenizer=True)
             self.assertEqual(checked[0]["source_sha256"], checked[0]["derived_sha256"])
-            with self.assertRaisesRegex(Exception, "Unexpected GGUF metadata changes"):
+            with self.assertRaisesRegex(BenchmarkError, "Unexpected GGUF metadata changes"):
                 derive.verify_text_gguf(source, derive.snapshot(reader, reader.tensors), target, Guard())

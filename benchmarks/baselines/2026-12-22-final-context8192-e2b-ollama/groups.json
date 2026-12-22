@@ -1,0 +1,88 @@
+[
+  {
+    "model": "gemma4:e2b",
+    "case_id": "cold",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 24.407487662249526,
+      "min": 24.407487662249526,
+      "max": 24.407487662249526,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 833.3404429659302,
+      "min": 833.3404429659302,
+      "max": 833.3404429659302,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 6.412520484998822,
+      "min": 6.412520484998822,
+      "max": 6.412520484998822,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 7.734887508999236,
+      "min": 7.734887508999236,
+      "max": 7.734887508999236,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 7.2740020751953125,
+      "min": 7.2740020751953125,
+      "max": 7.2740020751953125,
+      "stdev": null
+    },
+    "quality_score": null
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "warm-same-prompt",
+    "phase": "warm-same-prompt",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 24.42683237430778,
+      "min": 24.42683237430778,
+      "max": 24.42683237430778,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 51171.44315548124,
+      "min": 51171.44315548124,
+      "max": 51171.44315548124,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.245078829000704,
+      "min": 0.245078829000704,
+      "max": 0.245078829000704,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 1.5649070300005405,
+      "min": 1.5649070300005405,
+      "max": 1.5649070300005405,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 7.2740020751953125,
+      "min": 7.2740020751953125,
+      "max": 7.2740020751953125,
+      "stdev": null
+    },
+    "quality_score": null
+  }
+]

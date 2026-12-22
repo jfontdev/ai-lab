@@ -1,7 +1,7 @@
 import io
 import unittest
 
-from llama_http import native_metrics, sse_events
+from llama_http import Gemma4VisibleText, native_metrics, sse_events
 
 
 class NativeStreamTests(unittest.TestCase):
@@ -27,3 +27,24 @@ class NativeStreamTests(unittest.TestCase):
         self.assertEqual(terminal["prompt_eval_count"], 200)
         self.assertEqual(result["prefill_tps"], 400)
         self.assertEqual(result["prefill_basis"], "native-prompt-n")
+
+
+class Gemma4ChannelTests(unittest.TestCase):
+    def test_fragmented_markers_discard_only_channel_content(self):
+        parser = Gemma4VisibleText()
+        chunks = ["before ", "<|chan", "nel>thought\n", "hidden", "<channel", "|> ", "  after", " thought\n", "literal"]
+        visible = "".join(parser.feed(chunk) for chunk in chunks) + parser.feed("", done=True)
+        self.assertEqual(visible, "beforeafter thought\nliteral")
+
+    def test_unclosed_channel_is_hidden_at_end(self):
+        parser = Gemma4VisibleText()
+        self.assertEqual(parser.feed("<|channel>thought\nprivate", done=True), "")
+
+    def test_literal_thought_prefix_is_preserved(self):
+        parser = Gemma4VisibleText()
+        self.assertEqual(parser.feed("thought\n33", done=True), "thought\n33")
+
+    def test_partial_marker_at_end_is_visible(self):
+        parser = Gemma4VisibleText()
+        self.assertEqual(parser.feed("text <|chan"), "text")
+        self.assertEqual(parser.feed("", done=True), " <|chan")

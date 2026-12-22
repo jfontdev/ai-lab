@@ -1,0 +1,1 @@
+model,case_id,phase,num_predict,repetition,status,prompt_eval_count,prompt_eval_cached_count,prompt_uncached_count,prefill_basis,eval_count,done_reason,prefill_tps,generation_tps,load_s,ttft_first_s,ttft_visible_s,elapsed_s,peak_vram_gib,min_ram_gib,swap_growth_mib,peak_cpu_c,peak_gpu_c,peak_dimm_c,quality_score,error

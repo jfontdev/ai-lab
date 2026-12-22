@@ -1,0 +1,7 @@
+0.00.028.596 I srv  llama_server: initializing ...
+0.00.028.611 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.029.707 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.033.065 I srv    load_model: loading model '/home/jordi/ai-lab-experiments/derived/26b-native-tokenizer/text.gguf'
+0.00.276.672 W load: override 'tokenizer.ggml.add_bos_token' to 'true' for Gemma4
+0.00.399.253 W load: control-looking token:    212 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.00.409.563 W load: '</s>' is a normal token here, removing it from EOG list
