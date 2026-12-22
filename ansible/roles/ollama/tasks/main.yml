@@ -71,13 +71,17 @@
     key: ollama
     fail_key: false
 
+- name: Resolve existing Ollama data home
+  ansible.builtin.set_fact:
+    ollama_data_home: "{{ '/usr/share/ollama' if ansible_facts.getent_passwd.ollama is none else ansible_facts.getent_passwd.ollama[4] }}"
+
 # Ensure the service account can access AMD render devices.
 - name: Ensure Ollama service user exists
   ansible.builtin.user:
     name: ollama
     comment: Ollama Service User
     shell: /bin/false
-    home: "{{ '/usr/share/ollama' if ansible_facts.getent_passwd.ollama is none else omit }}"
+    home: "{{ ollama_data_home if ansible_facts.getent_passwd.ollama is none else omit }}"
     create_home: true
     system: true
     groups: "{{ ollama_gpu_groups }}"

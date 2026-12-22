@@ -18,3 +18,4 @@ all:
     ollama_gpu_groups: []
     ollama_pull_models: false
     ollama_warmup_enabled: false
+    openwebui_offline_mode: true

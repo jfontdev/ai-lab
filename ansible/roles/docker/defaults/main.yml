@@ -9,6 +9,7 @@ app_dir: "{{ app_home }}/ai-stack"
 openwebui_secret_key: ''
 openwebui_admin_email: ''
 openwebui_admin_password: ''
+openwebui_offline_mode: false
 openwebui_volume: open-webui
 openwebui_ollama_base_url: http://127.0.0.1:11434
 openwebui_port: 8080

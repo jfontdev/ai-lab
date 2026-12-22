@@ -134,6 +134,8 @@
       PORT: "{{ openwebui_port | string }}"
       WEBUI_SECRET_KEY: "{{ openwebui_secret_key }}"
       WEBUI_AUTH: "True"
+      OFFLINE_MODE: "{{ 'true' if openwebui_offline_mode | bool else 'false' }}"
+      HF_HUB_OFFLINE: "{{ '1' if openwebui_offline_mode | bool else '0' }}"
       ENABLE_SIGNUP: "False"
       WEBUI_ADMIN_EMAIL: "{{ openwebui_admin_email }}"
       WEBUI_ADMIN_PASSWORD: "{{ openwebui_admin_password }}"
