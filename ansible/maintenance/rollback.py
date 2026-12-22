@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.request import urlopen
 
-from backup import BACKUP_ROOT, run, docker_inspect, wait_for_health
+from backup import BACKUP_ROOT, run, wait_for_health
 
 
 MANAGED_PATHS = (

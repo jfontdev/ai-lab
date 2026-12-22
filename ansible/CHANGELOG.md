@@ -6,6 +6,10 @@ The format follows Keep a Changelog style and uses Semantic Versioning.
 
 ## [Unreleased]
 
+- Add isolated LXD rehearsal inventory, read-only deployment preflight, protected TLS/token bundle tools, verified quiescent backups and initial deployment rollback.
+- Preserve the original Qdrant container during port migration and require its verified backup before creating a replacement.
+- Verify full fresh and migrated convergence, including zero-change repeat runs and successful rollback in Ubuntu 24.04 VM.
+
 - Require HTTPS and Bearer authentication for the LAN backend, with systemd credentials and a dynamic service user.
 - Prepare a dedicated LAN firewall table, loopback-only Ollama/Qdrant and a guarded Qdrant port migration.
 - Check OpenWebUI authentication, enforce SSH host-key verification and preserve existing home/alias settings.

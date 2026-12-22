@@ -14,6 +14,19 @@ ANSIBLE_CONFIG=ansible.local.cfg ANSIBLE_BECOME_ASK_PASS=False \
   ansible-playbook -i inventory.rehearsal.yml playbook.yml --syntax-check
 ```
 
+The dedicated LXD resources used in the rehearsal were created with the following commands, after the owner approved initialization. Use a unique name or reuse the stopped rehearsal resources after review; never mount the host data/GPU.
+
+```bash
+lxc storage create ai-lab-44 dir
+lxc network create ai-lab-44 ipv4.address=10.244.44.1/24 ipv4.nat=true ipv6.address=none
+lxc profile create ai-lab-44
+lxc profile device add ai-lab-44 root disk path=/ pool=ai-lab-44
+lxc profile device add ai-lab-44 eth0 nic network=ai-lab-44 name=eth0
+lxc launch ubuntu:24.04 ai-lab-44-vm --vm --profile ai-lab-44 -c limits.cpu=2 -c limits.memory=3GiB -d root,size=40GiB
+```
+
+On the reference host, the VM had DNS but direct outbound TCP through NAT timed out. A temporary HTTPS CONNECT proxy avoided modifying host firewall rules. It listens only on the dedicated bridge and trusts one VM IP and official download domains. If needed, start `python3 ansible/maintenance/rehearsal_proxy.py --vm-ip VM_IPV4` on the host. Configure HTTPS package/download proxies and Docker daemon proxy *inside the VM*, use HTTPS Ubuntu apt sources, and set `NO_PROXY` for loopback and VM IP. Stop the proxy and VM at the end. Transfer a Git bundle of the reviewed commit, not the current production checkout/data.
+
 In the VM, install Ansible with the pinned collections, generate test credentials for the VM IP, install the runtime bundle and run the rehearsal inventory twice with the same private variables. Check actual nftables policy, systemd service sandbox, HTTPS, missing/wrong tokens, loopback listeners and persistent container mounts. Test the backup and rollback utilities on synthetic data. Never copy production credentials or data into the VM.
 
 ## Production preparation
