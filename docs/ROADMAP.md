@@ -88,6 +88,14 @@ Rama sugerida `fix/backend-streaming`. Se puede desarrollar y probar con un upst
 
 ## Fase 4 · Ansible reproducible y seguridad (0.3.x)
 
+**Fase 4 completada:** ensayo Ubuntu 24.04 VM y migración/rollback verificados; producción aplicada en release `6cdcdc7`, `ok=121 changed=33 failed=0` y segunda ejecución `ok=97 changed=0 failed=0`. HTTPS/token, firewall, identidad de datos y smoke E2B ROCm 100% GPU correctos. OpenWebUI confirmado por el propietario. Ver [PROGRESS.md](PROGRESS.md) y [DEPLOY.md](../ansible/DEPLOY.md). Próximo incremento: fase 5.
+
+**Avance 4.3:** política LAN IPv4 acordada, backend HTTPS/token, Ollama/Qdrant loopback, firewall dedicado, credenciales systemd, aislamiento de servicios y SSH estricto. Node 26 pasa 29 pruebas, guardas de lectura y renderizado validados. Pendiente 4.4: CA/token reales, verificación privilegiada, backup/migración, convergencia y despliegue autorizado.
+
+**Avance 4.2:** guardas de almacenamiento/red e imagen, política Ollama configurable, pulls por digest, warmup acotado y backend con huellas de dependencias y despliegue. Prueba aislada de dependencias con segunda ejecución sin cambios. Pendiente endurecimiento de seguridad y convergencia integral.
+
+**Avance 4.1:** Node 26.15.1 verificado y pruebas backend 23/23 con ese runtime. Ansible fija versiones y artefactos de referencia. Pendiente reconciliación, seguridad, convergencia y despliegue.
+
 Rama sugerida `feat/ansible-hardening`. Reconciliar la configuración efectiva inventariada en PROGRESS.md antes de aplicar tareas al host.
 
 - Parametrizar y fijar versiones/digests de imágenes, Node.js, Ollama y colecciones; verificar procedencia y checksum para descargas; alinear runtime Node real con el documentado.

@@ -1,0 +1,10 @@
+---
+- name: Reload firewall systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Apply AI Lab LAN firewall
+  ansible.builtin.systemd:
+    name: ai-lab-firewall
+    # Reload in place so services requiring this unit are not stopped.
+    state: reloaded

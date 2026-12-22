@@ -1,0 +1,15 @@
+[Unit]
+Description=Warm up configured Ollama model
+After=ollama.service
+Wants=ollama.service
+
+[Service]
+Type=oneshot
+User=ollama
+Environment="OLLAMA_API_URL={{ ollama_api_url }}"
+Environment="OLLAMA_WARMUP_MODEL={{ ollama_warmup_model }}"
+ExecStart=/usr/bin/python3 /usr/local/lib/ai-lab/ollama-warmup.py
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

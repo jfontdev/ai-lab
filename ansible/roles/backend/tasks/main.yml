@@ -1,4 +1,123 @@
 ---
+# Require TLS for external listeners and keep credentials outside the checkout.
+- name: Validate backend network policy
+  ansible.builtin.assert:
+    that:
+      - backend_bind_host in ['127.0.0.1', '::1'] or backend_tls_enabled | bool
+      - backend_port | int >= 1024
+      - backend_port | int <= 65535
+
+- name: Inspect TLS credential files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - "{{ backend_tls_certificate }}"
+    - "{{ backend_tls_private_key }}"
+    - "{{ backend_tls_ca_path }}"
+  register: backend_tls_files
+  when: backend_tls_enabled | bool
+  no_log: true
+
+- name: Require TLS certificate, private key and trusted CA
+  ansible.builtin.assert:
+    that:
+      - backend_tls_files.results | selectattr('stat.exists') | list | length == 3
+      - backend_tls_files.results | selectattr('stat.isreg', 'defined') | selectattr('stat.isreg') | list | length == 3
+      - backend_tls_files.results | selectattr('stat.uid', 'defined') | selectattr('stat.uid', 'equalto', 0) | list | length == 3
+      - backend_tls_files.results[0].stat.mode | default('') in ['0400', '0444', '0600', '0644']
+      - backend_tls_files.results[2].stat.mode | default('') in ['0400', '0444', '0600', '0644']
+      - backend_tls_files.results[1].stat.mode | default('') in ['0400', '0600']
+    fail_msg: Provision the backend certificate, root-only private key and CA certificate before deploying HTTPS.
+  when: backend_tls_enabled | bool and not ansible_check_mode
+
+- name: Verify the certificate against the trusted CA and listener IP
+  ansible.builtin.command:
+    argv: [openssl, verify, -purpose, sslserver, -CAfile, "{{ backend_tls_ca_path }}", -verify_ip, "{{ backend_bind_host }}", "{{ backend_tls_certificate }}"]
+  changed_when: false
+  when: backend_tls_enabled | bool and not ansible_check_mode
+
+- name: Read TLS public key from certificate
+  ansible.builtin.command:
+    argv: [openssl, x509, -in, "{{ backend_tls_certificate }}", -pubkey, -noout]
+  register: backend_cert_public_key
+  changed_when: false
+  no_log: true
+  when: backend_tls_enabled | bool and not ansible_check_mode
+
+- name: Verify TLS private key matches certificate
+  ansible.builtin.command:
+    argv: [openssl, pkey, -in, "{{ backend_tls_private_key }}", -passin, 'pass:', -pubout]
+  register: backend_key_public_key
+  changed_when: false
+  failed_when: backend_key_public_key.rc != 0 or backend_key_public_key.stdout != backend_cert_public_key.stdout
+  no_log: true
+  when: backend_tls_enabled | bool and not ansible_check_mode
+
+- name: Validate supplied backend token
+  ansible.builtin.assert:
+    that:
+      - backend_api_key is match('^[A-Za-z0-9._~-]{32,256}$')
+  when: backend_api_key | length > 0
+  no_log: true
+
+- name: Create protected backend credential directory
+  ansible.builtin.file:
+    path: "{{ backend_api_key_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Write supplied backend credential
+  ansible.builtin.copy:
+    content: "{{ backend_api_key }}\n"
+    dest: "{{ backend_api_key_file }}"
+    owner: root
+    group: root
+    mode: '0600'
+  when: backend_api_key | length > 0
+  no_log: true
+  diff: false
+  notify: Restart ai-backend
+
+- name: Inspect backend API credential
+  ansible.builtin.stat:
+    path: "{{ backend_api_key_file }}"
+    checksum_algorithm: sha256
+  register: backend_api_credential
+  no_log: true
+
+- name: Require protected backend API credential
+  ansible.builtin.assert:
+    that:
+      - backend_api_credential.stat.exists
+      - backend_api_credential.stat.isreg | default(false)
+      - backend_api_credential.stat.uid | default(-1) == 0
+      - backend_api_credential.stat.mode | default('') in ['0400', '0600']
+    fail_msg: Provision a root-owned backend API token file (0400 or 0600) via Vault before deploying.
+  when: not ansible_check_mode
+
+- name: Read protected backend token for validation
+  ansible.builtin.slurp:
+    src: "{{ backend_api_key_file }}"
+  register: backend_token_content
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Verify the installed backend token format
+  ansible.builtin.assert:
+    that:
+      - (backend_token_content.content | b64decode | trim) is match('^[A-Za-z0-9._~-]{32,256}$')
+    fail_msg: The configured backend token does not meet the token format requirements.
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Compute credential fingerprint
+  ansible.builtin.set_fact:
+    backend_credential_fingerprint: "{{ ([backend_api_credential.stat.checksum | default('pending')] + ((backend_tls_files.results | default([]) | selectattr('stat', 'defined') | selectattr('stat.checksum', 'defined') | map(attribute='stat.checksum') | list) if backend_tls_enabled | bool else [])) | join(':') | hash('sha256') }}"
+  no_log: true
+
 # Check whether the application directory already exists.
 - name: Check if app directory exists
   stat:
@@ -47,18 +166,7 @@
   become: yes
   become_user: "{{ app_user }}"
   register: backend_repo_checkout
-  notify: Restart ai-backend
   when: backend_manage_repo | bool
-
-# Ensure helper script destination home exists.
-- name: Ensure app user home directory exists
-  file:
-    path: "{{ app_home }}"
-    state: directory
-    owner: "{{ app_user }}"
-    group: "{{ app_user }}"
-    mode: '0755'
-  become: yes
 
 # Install health helper script in user home.
 - name: Copy health.sh to home directory
@@ -92,14 +200,95 @@
     mode: '0755'
   become: yes
 
-# Install production Node.js dependencies only.
-- name: Install Node.js dependencies
-  command: npm ci --omit=dev
+# Hash the dependency inputs and runtime. An interrupted npm ci removes its stamp.
+- name: Read dependency manifest checksums
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - package.json
+    - package-lock.json
+  register: backend_manifests
+
+- name: Compute dependency fingerprint
+  ansible.builtin.set_fact:
+    backend_dependency_fingerprint: "{{ ([node_version] + (backend_manifests.results | map(attribute='stat.checksum') | list)) | join(':') | hash('sha256') }}"
+
+- name: Check dependency installation stamp
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/node_modules/.ai-lab-dependencies-{{ backend_dependency_fingerprint }}"
+  register: backend_dependencies_stamp
+
+- name: Check installed Express package
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/node_modules/express/package.json"
+  register: backend_express_package
+
+- name: Install Node.js dependencies when inputs changed
+  ansible.builtin.command: "{{ node_bin_dir }}/npm ci --omit=dev"
+  environment:
+    PATH: "{{ node_bin_dir }}:/usr/local/bin:/usr/bin:/bin"
   args:
     chdir: "{{ app_dir }}"
-  become: yes
   become_user: "{{ app_user }}"
+  register: backend_npm_install
   notify: Restart ai-backend
+  when:
+    - not ansible_check_mode
+    - not backend_dependencies_stamp.stat.exists or not backend_express_package.stat.exists
+
+- name: Record successful dependency installation
+  ansible.builtin.copy:
+    content: "{{ backend_dependency_fingerprint }}\n"
+    dest: "{{ app_dir }}/node_modules/.ai-lab-dependencies-{{ backend_dependency_fingerprint }}"
+    mode: '0644'
+  become_user: "{{ app_user }}"
+  when: backend_npm_install.changed | default(false)
+
+# Detect edits to the local checkout as well as remote code updates.
+- name: Read backend entrypoint checksum
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/server.js"
+    checksum_algorithm: sha256
+  register: backend_entrypoint
+
+- name: Read backend library checksums
+  ansible.builtin.find:
+    paths: "{{ app_dir }}/lib"
+    patterns: '*.js'
+    recurse: true
+    get_checksum: true
+  register: backend_libraries
+
+- name: Compute backend deployment fingerprint
+  ansible.builtin.set_fact:
+    backend_deployment_fingerprint: "{{ ([app_dir, backend_dependency_fingerprint, backend_credential_fingerprint, backend_entrypoint.stat.checksum, (lookup('ansible.builtin.template', 'ai-backend.service.j2') | hash('sha256'))] + (backend_libraries.files | sort(attribute='path') | map(attribute='path') | list) + (backend_libraries.files | sort(attribute='path') | map(attribute='checksum') | list)) | join(':') | hash('sha256') }}"
+
+- name: Create backend state directory
+  ansible.builtin.file:
+    path: /var/lib/ai-lab/backend
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Check recorded backend deployment
+  ansible.builtin.stat:
+    path: /var/lib/ai-lab/backend/deployed
+  register: backend_deployed_stamp
+
+- name: Read recorded backend deployment
+  ansible.builtin.slurp:
+    src: /var/lib/ai-lab/backend/deployed
+  register: backend_deployed
+  when: backend_deployed_stamp.stat.exists
+
+- name: Request restart when deployed code changed
+  ansible.builtin.debug:
+    msg: Backend deployment fingerprint changed.
+  changed_when: true
+  notify: Restart ai-backend
+  when: (backend_deployed.content | default('') | b64decode | trim) != backend_deployment_fingerprint
 
 # Render backend systemd unit with host-specific variables.
 - name: Render ai-backend systemd service
@@ -111,21 +300,37 @@
     mode: '0644'
   become: yes
   notify:
-    - Reload systemd
+    - Reload backend systemd
     - Restart ai-backend
 
-# Enable and start backend service.
-- name: Enable and start ai-backend service
-  systemd:
-    name: ai-backend
-    enabled: yes
-    state: started
-    daemon_reload: yes
-  become: yes
+# Apply unit changes and code changes before checking the endpoint.
+- name: Apply backend service handlers
+  ansible.builtin.meta: flush_handlers
 
-# Wait until backend health port is listening.
-- name: Wait for backend to be ready
-  wait_for:
-    port: 3000
-    delay: 3
-    timeout: 30
+- name: Enable and start ai-backend service
+  ansible.builtin.systemd:
+    name: ai-backend
+    enabled: true
+    state: started
+
+- name: Verify backend health endpoint
+  ansible.builtin.uri:
+    url: "{{ backend_health_url }}"
+    ca_path: "{{ backend_tls_ca_path if backend_tls_enabled | bool else omit }}"
+    validate_certs: true
+    use_proxy: false
+    status_code: 200
+  register: backend_health
+  retries: 15
+  delay: 2
+  until: backend_health.status | default(0) == 200 and backend_health.json.status | default('') == 'ok'
+  when: not ansible_check_mode
+
+- name: Record healthy backend deployment
+  ansible.builtin.copy:
+    content: "{{ backend_deployment_fingerprint }}\n"
+    dest: /var/lib/ai-lab/backend/deployed
+    owner: root
+    group: root
+    mode: '0644'
+  when: not ansible_check_mode

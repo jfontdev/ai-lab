@@ -1,4 +1,8 @@
 import express from 'express';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import { HttpError, readNdjson, metrics, modelName, admitModel, checkedFetch } from './lib/ollama.js';
@@ -12,6 +16,8 @@ const GiB = 1024 ** 3;
  * @typedef {Object} BackendConfig
  * @property {string} host HTTP listening address.
  * @property {number} port HTTP listening port.
+ * @property {Buffer|null} apiKeyDigest SHA-256 digest of the configured bearer token.
+ * @property {{cert: Buffer, key: Buffer}|null} tls TLS credentials for direct HTTPS.
  * @property {URL} ollamaUrl Ollama API origin.
  * @property {string} defaultModel Default local model tag.
  * @property {Set<string>|null} allowedModels Optional set of canonical permitted tags.
@@ -46,6 +52,84 @@ const integerSetting = (env, name, fallback, min, max = Number.MAX_SAFE_INTEGER)
 };
 
 /**
+ * Reads a credential file without including its contents in startup errors.
+ * @param {string} path Credential file path.
+ * @param {string} setting Name of the configuration setting.
+ * @returns {Buffer} Credential contents.
+ */
+const readCredential = (path, setting) => {
+  try {
+    return readFileSync(path);
+  } catch {
+    throw new Error(`Unable to read ${setting}`);
+  }
+};
+
+/**
+ * Hashes a bearer token before comparison so both buffers have a fixed length.
+ * @param {string} token Bearer token.
+ * @returns {Buffer} SHA-256 digest.
+ */
+const tokenDigest = (token) => createHash('sha256').update(token, 'utf8').digest();
+
+/**
+ * Loads the optional token and TLS credentials and enforces safe listener settings.
+ * @param {NodeJS.ProcessEnv} env Environment variables.
+ * @param {string} host Configured listener address.
+ * @returns {{apiKeyDigest: Buffer|null, tls: Object|null}} Security settings.
+ */
+const securitySettings = (env, host) => {
+  let apiKeyDigest = null;
+  let tls = null;
+
+  if (env.BACKEND_API_KEY_FILE !== undefined) {
+    const token = readCredential(env.BACKEND_API_KEY_FILE, 'BACKEND_API_KEY_FILE').toString('utf8').trim();
+
+    if (!/^[A-Za-z0-9._~-]{32,256}$/.test(token)) {
+      throw new Error('Invalid backend API key');
+    }
+
+    apiKeyDigest = tokenDigest(token);
+  }
+
+  if (env.BACKEND_TLS_CERT_FILE !== undefined || env.BACKEND_TLS_KEY_FILE !== undefined) {
+    if (!env.BACKEND_TLS_CERT_FILE || !env.BACKEND_TLS_KEY_FILE) {
+      throw new Error('Both backend TLS credential files are required');
+    }
+
+    tls = {
+      cert: readCredential(env.BACKEND_TLS_CERT_FILE, 'BACKEND_TLS_CERT_FILE'),
+      key: readCredential(env.BACKEND_TLS_KEY_FILE, 'BACKEND_TLS_KEY_FILE'),
+    };
+  }
+
+  // External interfaces require both authentication and encrypted transport.
+  if (!['127.0.0.1', '::1'].includes(host) && (!apiKeyDigest || !tls)) {
+    throw new Error('External backend listeners require an API key and TLS');
+  }
+
+  return { apiKeyDigest, tls };
+};
+
+/**
+ * Builds middleware for the protected inference endpoint.
+ * @param {Buffer|null} expectedDigest Configured token digest, or null for local development.
+ * @returns {import('express').RequestHandler} Authorization middleware.
+ */
+const authorizeChat = (expectedDigest) => (req, res, next) => {
+  if (expectedDigest === null) return next();
+
+  const match = /^Bearer ([A-Za-z0-9._~-]{32,256})$/i.exec(req.get('authorization') || '');
+
+  if (!match || !timingSafeEqual(tokenDigest(match[1]), expectedDigest)) {
+    res.set('WWW-Authenticate', 'Bearer');
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  next();
+};
+
+/**
  * Loads runtime settings, including the memory budget measured on the GEEKOM.
  * @param {NodeJS.ProcessEnv} [env=process.env] Environment variables.
  * @returns {BackendConfig} Validated application configuration.
@@ -60,8 +144,11 @@ const loadConfig = (env = process.env) => {
 
   const allowed = env.OLLAMA_ALLOWED_MODELS?.split(',').map(name => name.trim()).filter(Boolean);
 
+  const host = env.HOST || '127.0.0.1';
+
   return {
-    host: env.HOST || '0.0.0.0',
+    host,
+    ...securitySettings(env, host),
     port: integerSetting(env, 'PORT', 3000, 1, 65535),
     ollamaUrl,
     defaultModel: env.OLLAMA_MODEL || 'gemma4:e4b',
@@ -123,12 +210,14 @@ const createApp = (config = loadConfig(), { getAvailableMemory, getAvailableVram
   const app = express();
   const queue = new ChatQueue(config.queueLimit);
 
-  // JSON escape sequences may occupy up to six bytes per decoded input byte.
-  app.use(express.json({ limit: Math.max(128 * 1024, config.promptBytes * 6 + 4096) }));
+  app.disable('x-powered-by');
+
+  // Authenticate before parsing bodies, queueing requests or contacting Ollama.
+  const parseBody = express.json({ limit: Math.max(128 * 1024, config.promptBytes * 6 + 4096) });
 
   app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
-  app.post('/chat', async (req, res) => {
+  app.post('/chat', authorizeChat(config.apiKeyDigest), parseBody, async (req, res) => {
     // The same signal cancels queue waits, upstream HTTP and stalled SSE writes.
     const controller = new AbortController();
     const { signal } = controller;
@@ -262,12 +351,26 @@ const createApp = (config = loadConfig(), { getAvailableMemory, getAvailableVram
   return app;
 };
 
+/**
+ * Creates the configured HTTP or HTTPS listener without binding a socket.
+ * @param {BackendConfig} config Application configuration.
+ * @param {Object} [options] Optional test dependencies forwarded to the app.
+ * @returns {import('node:http').Server|import('node:https').Server} Backend server.
+ */
+const createListener = (config, options) => {
+  const app = createApp(config, options);
+
+  return config.tls ? createHttpsServer({ ...config.tls, minVersion: 'TLSv1.2' }, app) : createHttpServer(app);
+};
+
 // Start the server only when invoked directly; importing the factory is safe for tests.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const config = loadConfig();
-  createApp(config).listen(config.port, config.host, () => {
-    console.log(`AI streaming backend listening on ${config.host}:${config.port}`);
+  const protocol = config.tls ? 'https' : 'http';
+
+  createListener(config).listen(config.port, config.host, () => {
+    console.log(`AI streaming backend listening on ${protocol}://${config.host}:${config.port}`);
   });
 }
 
-export { createApp, loadConfig };
+export { createApp, createListener, loadConfig };

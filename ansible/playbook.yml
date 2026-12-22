@@ -10,6 +10,16 @@
 
   # Preflight tasks run before role execution.
   pre_tasks:
+    # Prevent the rehearsal profile from being used on the physical host.
+    - name: Validate isolated rehearsal target
+      ansible.builtin.assert:
+        that:
+          - ansible_virtualization_role == 'guest'
+          - ansible_virtualization_type in ['kvm', 'qemu']
+          - ansible_hostname == 'ai-lab-44-vm'
+        fail_msg: The rehearsal inventory is reserved for the isolated LXD test VM.
+      when: ai_lab_rehearsal | default(false) | bool
+
     # Validate that privilege escalation works and sudo password can be provided.
     - name: Validate sudo/become access
       command: whoami
@@ -33,6 +43,11 @@
     - role: base
       # Allows targeting this role with --tags base.
       tags: ['base']
+
+    # Apply the LAN policy before reconciling network-facing services.
+    - role: network
+      tags: ['network']
+      when: ai_lab_manage_firewall | bool
 
     # Installs and configures Ollama before UI/backend consumers.
     - role: ollama
@@ -76,7 +91,7 @@
           - Ollama:     http://localhost:11434
           - OpenWebUI: http://localhost:8080
           - Qdrant:    http://localhost:6333
-          - Backend:   http://localhost:3000
+          - Backend:   {{ backend_health_url }}
 
           Useful commands:
           - ~/health.sh         # Health check

@@ -5,7 +5,7 @@
 - Repositorio `jfontdev/ai-lab`, checkout de trabajo habitual `~/ai-stack` en el GEEKOM A9 Max.
 - Plataforma de inferencia local sobre Ubuntu Server 24.04 LTS, AMD Ryzen AI 9 HX 370, Radeon 890M (gfx1150), 32 GB DDR5-5600 compartidos y NVMe de 1 TB.
 - Stack actual: Ollama (ROCm integrado), OpenWebUI y Qdrant en Docker, backend Node.js/Express bajo systemd y aprovisionamiento Ansible.
-- La arquitectura original está descrita en `docs/ai-lab.md` (0.2.0). La evolución de Ansible llegó a 0.2.1. Consultar `docs/PROGRESS.md` para el estado medido y `docs/ROADMAP.md` para el orden de implementación.
+- La arquitectura original está descrita en `docs/ai-lab.md` (0.2.0). Ansible alcanzó la versión 0.3.0 con la fase 4 completada. Consultar `docs/PROGRESS.md` para el estado medido y `docs/ROADMAP.md` para el orden de implementación.
 - Modelos de referencia instalados: `gemma4:e2b`, `gemma4:e4b`, `gemma4:26b`. El modelo de 26B tiene una referencia histórica aproximada de 10 tokens/s. Usar los tags, digests y mediciones del inventario actualizado para las comparaciones.
 
 ## Restricciones operativas
@@ -14,7 +14,9 @@
 - Ejecutar un único modelo pesado a la vez. Comprobar `ollama ps` o `/api/ps`, actividad de los servicios y disponibilidad de memoria antes de cargar otro modelo. Coordinar las pruebas que puedan desplazar una sesión en uso.
 - Preservar el servicio existente y sus datos. No eliminar modelos, volúmenes o datos sin autorización. No cambiar drivers, BIOS, kernel ni configuración privilegiada sin aprobación del propietario.
 - Las pruebas de runtimes alternativos deben ejecutarse aisladas, sobre puertos distintos y con versiones identificadas. Antes de probar un modelo verificar arquitectura, licencia, artefactos, tamaño, versión mínima del runtime, memoria para pesos/KV/buffers y soporte de la GPU.
-- Trabajar en ramas independientes de `main`. El checkout actual también es el directorio desde el que se ejecuta el backend systemd; para cambios de código o pruebas usar un worktree/checkout aislado si es posible. El despliegue se trata explícitamente tras revisar la evidencia.
+- Trabajar en ramas independientes de `main`. Desde 4.4, el backend systemd usa un checkout detached de release (`~/ai-lab-experiments/releases/4.4-6cdcdc7` al cierre), no el checkout antiguo `~/ai-stack`. No editar el release activo durante desarrollo; consultar `systemctl show ai-backend -p BindReadOnlyPaths` para confirmar el release real. Preservar el checkout anterior y su bind `qdrant_storage/` durante la ventana de recuperación. Desplegar desde otro release revisado y con aprobación.
+- Política acordada de red: OpenWebUI y API del backend accesibles en la LAN IPv4, backend con HTTPS (CA local confiable) y token Bearer. Ollama y Qdrant solo loopback. Aplicar firewall, certificados y migración del puerto Qdrant únicamente durante despliegue autorizado.
+- El contenedor Qdrant original `qdrant-pre-rebind` permanece detenido para recuperación y comparte el bind con el activo; nunca arrancar ambos. Conservar la copia de 4.4 hasta que el propietario autorice su retirada.
 - Proteger credenciales, claves API, configuración de usuarios y datos privados. En logs, inventarios y resultados incluir solo los campos necesarios, redactando secretos y datos sensibles.
 
 ## Desarrollo y validación

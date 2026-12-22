@@ -3,3 +3,28 @@
 ollama_pull_models: false
 # Toggle installation/enablement of the warmup service.
 ollama_warmup_enabled: true
+# Reference AMD64 ROCm release. Existing installations are checked, not upgraded.
+ollama_version: '0.20.5'
+ollama_release_checksums:
+  '0.20.5':
+    ollama-linux-amd64.tar.zst: 297fd50c2349b8bc83f5c87eae757381c1532c10fe0a813064e6814cdb9c90bb
+    ollama-linux-amd64-rocm.tar.zst: fe56b5e61f6e369911500a9b4ec739a0adc440ddd47b4980a8ccfaa619daa71a
+ollama_install_cache: /var/cache/ai-lab/ollama
+# Reference single-model memory policy; network hardening is a separate step.
+ollama_host: '127.0.0.1:11434'
+ollama_api_url: http://127.0.0.1:11434
+ollama_num_parallel: 1
+ollama_max_loaded_models: 1
+ollama_context_length: 4096
+ollama_keep_alive: 5m
+ollama_flash_attention: null
+ollama_kv_cache_type: null
+ollama_vulkan: false
+ollama_gpu_groups:
+  - video
+  - render
+ollama_warmup_model: gemma4:e4b
+ollama_model_digests:
+  'gemma4:e2b': 7fbdbf8f5e45a75bb122155ed546e765b4d9c53a1285f62fd9f506baa1c5a47e
+  'gemma4:e4b': c6eb396dbd5992bbe3f5cdb947e8bbc0ee413d7c17e2beaae69f5d569cf982eb
+  'gemma4:26b': 5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251
