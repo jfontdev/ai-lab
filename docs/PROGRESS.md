@@ -10,6 +10,7 @@
 - **Pruebas automatizadas:** `npm ci --offline --omit=dev --no-audit --no-fund` y `npm test` (23/23) con upstream HTTP simulado, incluidos UTF-8 byte a byte, JSON inválido, framing SSE, backpressure, terminal sin salto final, error HTTP, cancelación del cliente y de espera, deadline, contadores y admisión de memoria/modelo. Los benchmarks Python existentes se validan por separado.
 
 - Se documentaron las funciones JavaScript y los contratos con JSDoc, comentarios de línea para la lógica relevante y separación visual de bloques. La convención se registra en `AGENTS.md` para sesiones futuras.
+- Convención ampliada: funciones y callbacks usan arrow functions cuando no requieren sintaxis de generador ni `this` dinámico. Los 23 tests se organizan con `describe` y nombres Given/When/Then usando el `node:test` integrado; `npm test` volvió a pasar (23/23) tras el cambio.
 
 ### Pruebas reales de integración (puerto 13000)
 

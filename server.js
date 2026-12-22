@@ -34,7 +34,7 @@ const GiB = 1024 ** 3;
  * @returns {number} Validated setting.
  * @throws {Error} If the setting is invalid.
  */
-function integerSetting(env, name, fallback, min, max = Number.MAX_SAFE_INTEGER) {
+const integerSetting = (env, name, fallback, min, max = Number.MAX_SAFE_INTEGER) => {
   const value = env[name] === undefined ? fallback : Number(env[name]);
 
   if (!Number.isSafeInteger(value) || value < min || value > max) {
@@ -42,7 +42,7 @@ function integerSetting(env, name, fallback, min, max = Number.MAX_SAFE_INTEGER)
   }
 
   return value;
-}
+};
 
 /**
  * Loads runtime settings, including the memory budget measured on the GEEKOM.
@@ -50,7 +50,7 @@ function integerSetting(env, name, fallback, min, max = Number.MAX_SAFE_INTEGER)
  * @returns {BackendConfig} Validated application configuration.
  * @throws {Error} If an origin or numeric setting is invalid.
  */
-function loadConfig(env = process.env) {
+const loadConfig = (env = process.env) => {
   const ollamaUrl = new URL(env.OLLAMA_URL || 'http://127.0.0.1:11434');
 
   if (!['http:', 'https:'].includes(ollamaUrl.protocol) || ollamaUrl.username || ollamaUrl.password) {
@@ -74,7 +74,7 @@ function loadConfig(env = process.env) {
     timeoutMs: integerSetting(env, 'CHAT_TIMEOUT_MS', 240_000, 1, 2 ** 31 - 1),
     queueLimit: integerSetting(env, 'CHAT_QUEUE_LIMIT', 1, 0),
   };
-}
+};
 
 /**
  * Validates the request before it can enter the inference queue.
@@ -83,7 +83,7 @@ function loadConfig(env = process.env) {
  * @returns {{prompt: string, model: string, format: string, think: boolean|undefined}} Validated chat input.
  * @throws {HttpError} If an input field violates the chat contract.
  */
-function parseChat(body, config) {
+const parseChat = (body, config) => {
   if (typeof body?.prompt !== 'string' || !body.prompt.trim()) {
     throw new HttpError(400, 'Prompt is required');
   }
@@ -108,7 +108,7 @@ function parseChat(body, config) {
   }
 
   return { prompt: body.prompt, model, format, think: body.think };
-}
+};
 
 /**
  * Creates the Express application without opening a listening socket.
@@ -118,7 +118,7 @@ function parseChat(body, config) {
  * @param {() => Promise<number|null>} [options.getAvailableVram] Available GPU memory in bytes.
  * @returns {import('express').Express} Configured application.
  */
-function createApp(config = loadConfig(), { getAvailableMemory, getAvailableVram } = {}) {
+const createApp = (config = loadConfig(), { getAvailableMemory, getAvailableVram } = {}) => {
   const app = express();
   const queue = new ChatQueue(config.queueLimit);
 
@@ -259,7 +259,7 @@ function createApp(config = loadConfig(), { getAvailableMemory, getAvailableVram
   });
 
   return app;
-}
+};
 
 // Start the server only when invoked directly; importing the factory is safe for tests.
 if (require.main === module) {
