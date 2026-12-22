@@ -21,13 +21,37 @@
 
 ## Desarrollo y validación
 
-- `server.js` es el backend con módulos ES nativos de Node.js 26. Usar la versión fijada en `.nvmrc`; `package.json` declara el motor compatible y define `npm start` y `npm test` con `node --test`. El backend escucha en el puerto 3000 y Ollama en 11434. OpenWebUI usa 8080 y Qdrant 6333.
+- `src/server.ts` es el punto de entrada del backend Express 5 con TypeScript estricto, ESM y Node.js 26. Usar la versión fijada en `.nvmrc`; `npm run build` compila mediante `tsc` a `dist/`, `npm run typecheck` comprueba tipos sin emitir archivos, `npm test` compila y ejecuta `node:test`, y `npm start` ejecuta `dist/server.js`. El backend escucha en el puerto 3000 y Ollama en 11434. OpenWebUI usa 8080 y Qdrant 6333.
 - Antes de optimizar, registrar versiones, modelo y digest, cuantización, tamaño y contexto real, backend de GPU, carga de sistema, condiciones de muestreo y métricas. Separar carga del modelo, prefill, TTFT, generación y latencia total. Las métricas de Ollama están en el registro NDJSON terminal y sus duraciones se expresan en nanosegundos.
 - Para comparar runtimes usar los mismos pesos cuando sea viable, prompts, plantillas, contexto, semillas, límite de salida y condiciones de caché. Repetir y conservar resultados brutos. Los números publicados por otros equipos sirven de referencia, no como mediciones propias.
 - Usar arrow functions para funciones y callbacks cuando el flujo no requiera semántica de generador ni enlace dinámico de `this`. Organizar los tests con `describe` y estructura Given/When/Then mediante `node:test`.
-- En código JavaScript, documentar funciones, métodos y contratos con JSDoc (`@param`, `@returns`, `@throws` cuando corresponda). Usar comentarios de línea para explicar decisiones, invariantes y lógica no evidente. Separar bloques lógicos dentro de las funciones y métodos con líneas en blanco para facilitar la lectura. Mantener la documentación alineada con el comportamiento.
+- En código TypeScript y JavaScript, documentar funciones, métodos y contratos con JSDoc (`@param`, `@returns`, `@throws` cuando corresponda). Usar comentarios de línea para explicar decisiones, invariantes y lógica no evidente. Separar bloques lógicos dentro de las funciones y métodos con líneas en blanco para facilitar la lectura. Mantener la documentación alineada con el comportamiento.
 - Corregir el streaming y sus métricas con pruebas de fragmentación NDJSON/UTF-8, framing SSE, errores HTTP, desconexiones, backpressure, cancelación y concurrencia. Mantener `/health` y el contrato existente de `/chat` durante la transición; documentar cambios observables.
 - Validar Ansible en perfiles local y remoto con `--syntax-check` y, en un entorno de prueba, convergencia e idempotencia. Inventariar mounts, puertos y configuración efectiva antes de reconciliar recursos. Consultar `ansible/README.md` y `ansible/VERIFY.md`.
+
+## Arquitectura y convenciones del gateway
+
+Mantener el código fuente TypeScript en `src/` y el JavaScript generado por el compilador en `dist/`. Usar `strict: true` y `module: NodeNext`.
+
+| Directorio o archivo | Responsabilidad |
+|---|---|
+| `src/server.ts` | Inicialización de Express, montaje de routers y middleware, creación del listener HTTP/HTTPS y arranque. |
+| `src/routers/` | Declaración de rutas, métodos HTTP y middleware asociado. Delegar las peticiones en los controladores. |
+| `src/controllers/` | Gestionar el ciclo de vida HTTP, interpretar la petición, invocar servicios y construir respuestas HTTP o SSE. |
+| `src/services/` | Lógica de negocio, coordinación de inferencia, admisión, colas, concurrencia y procesamiento de resultados. Mantener los servicios independientes de Express. |
+| `src/domain/` | Tipos y contratos del dominio, validación de entradas y reglas de dominio. |
+| `src/providers/` | Integraciones con runtimes y otros proveedores externos, protocolos y normalización de respuestas. |
+| `src/config/` | Configuración del gateway, lectura y validación de variables de entorno y credenciales. |
+| `src/http/` | Middleware HTTP reutilizable, autenticación y utilidades de transporte como SSE. |
+| `src/errors/` | Clases de error compartidas y manejadores de errores HTTP, SSE y Express. |
+| `src/observability/` | Métricas, tiempos de inferencia y lógica de observabilidad. |
+
+El flujo habitual es router → controlador → servicio → proveedor. Centralizar los manejadores de error en `src/errors/` y mantener las capturas locales necesarias para la recuperación y liberación de recursos cerca de la operación correspondiente.
+
+- Usar **camelCase para todos los nombres de archivos TypeScript**, empezando con minúscula, incluidos los nuevos módulos (por ejemplo, `chatQueue.ts`, `httpError.ts` y `handleChatError.ts`).
+- Usar imports explícitos con extensión `.js` en los módulos relativos, conforme a ESM y NodeNext, aunque el archivo fuente sea `.ts`.
+- Validar y tipar los datos externos en tiempo de ejecución antes de consumirlos como contratos del dominio. Conservar JSDoc y comentarios de lógica. En archivos TypeScript, declarar los tipos en las firmas, interfaces y alias de TypeScript. Usar JSDoc para la documentación descriptiva, sin duplicar los tipos con anotaciones entre llaves. Los datos externos se reciben como `unknown` hasta validarlos. Mantener `noUncheckedIndexedAccess` habilitado.
+- Los tests HTTP y unitarios deben verificar el JavaScript compilado en `dist/`.
 
 ## Continuidad entre sesiones
 

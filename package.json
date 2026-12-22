@@ -2,18 +2,25 @@
   "name": "ai-backend",
   "version": "1.0.0",
   "description": "backend for an ai chat",
-  "main": "server.js",
+  "main": "dist/server.js",
   "type": "module",
   "engines": {
     "node": "^26.0.0"
   },
   "scripts": {
-    "test": "node --test",
-    "start": "node server.js"
+    "test": "npm run build && node --test",
+    "start": "node dist/server.js",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
   },
   "author": "Jordi Font",
   "license": "ISC",
   "dependencies": {
     "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   }
 }

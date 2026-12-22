@@ -1,23 +1,22 @@
-import { HttpError } from './ollama.js';
+import { HttpError } from '../errors/httpError.js';
 
 /** Coordinates a single active request and a bounded FIFO of cancellable waiters. */
 class ChatQueue {
   /**
-   * @param {number} limit Maximum number of waiting requests, excluding the active request.
+   * @param limit Maximum number of waiting requests, excluding the active request.
    */
-  constructor(limit) {
-    this.limit = limit;
-    this.active = false;
-    this.waiters = [];
-  }
+  constructor(private readonly limit: number) { }
+
+  private active = false;
+  private waiters: { start: () => void }[] = [];
 
   /**
    * Acquires the active slot or waits for ownership to pass from its current holder.
-   * @param {AbortSignal} signal Request cancellation signal.
-   * @returns {Promise<() => void>} Release callback, to be called once by the holder.
-   * @throws {HttpError} If the queue is full.
+   * @param signal Request cancellation signal.
+   * @returns Release callback, to be called once by the holder.
+   * @throws If the queue is full.
    */
-  async acquire(signal) {
+  async acquire(signal: AbortSignal): Promise<() => void> {
     signal.throwIfAborted();
 
     if (!this.active) {
@@ -29,7 +28,7 @@ class ChatQueue {
       throw new HttpError(429, 'Chat queue is full');
     }
 
-    return new Promise((resolve, reject) => {
+    return new Promise<() => void>((resolve, reject) => {
       const waiter = {
         start: () => {
           signal.removeEventListener('abort', abort);
@@ -51,9 +50,8 @@ class ChatQueue {
 
   /**
    * Releases the active slot, transferring ownership to the oldest waiter if present.
-   * @returns {void}
    */
-  release() {
+  release(): void {
     const waiter = this.waiters.shift();
 
     // Keep active=true during handoff so another request cannot bypass the waiters.

@@ -8,10 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once, EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createApp, createListener, loadConfig } from '../server.js';
-import { readNdjson, metrics } from '../lib/ollama.js';
-import { frameSse, writeSse } from '../lib/sse.js';
-import { ChatQueue } from '../lib/chat-queue.js';
+import { createApp, createListener, loadConfig } from '../dist/server.js';
+import { readNdjson } from '../dist/providers/ollama.js';
+import { metrics } from '../dist/observability/metrics.js';
+import { frameSse, writeSse } from '../dist/http/sse.js';
+import { ChatQueue } from '../dist/services/chatQueue.js';
 
 const terminal = {
   done: true, done_reason: 'stop', prompt_eval_count: 21, prompt_eval_cached_count: 5,

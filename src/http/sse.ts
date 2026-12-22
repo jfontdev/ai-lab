@@ -1,12 +1,13 @@
 import { once } from 'node:events';
+import type { ServerResponse } from 'node:http';
 
 /**
  * Encodes a payload as a complete server-sent event.
- * @param {string} data Serialized event payload.
- * @param {string} [event] Optional event name supplied by the backend.
- * @returns {string} SSE frame terminated by a blank line.
+ * @param data Serialized event payload.
+ * @param event Optional event name supplied by the backend.
+ * @returns SSE frame terminated by a blank line.
  */
-const frameSse = (data, event) => {
+const frameSse = (data: string, event?: string): string => {
   // Prefix every line so generated text cannot inject an SSE field or delimiter.
   const lines = String(data).split(/\r\n|\r|\n/).map(line => `data: ${line}\n`).join('');
 
@@ -15,13 +16,13 @@ const frameSse = (data, event) => {
 
 /**
  * Writes an SSE frame, waiting for socket capacity when necessary.
- * @param {import('node:http').ServerResponse} response HTTP response stream.
- * @param {string} data Serialized event payload.
- * @param {string|undefined} event Optional event name.
- * @param {AbortSignal} signal Shared request cancellation signal.
- * @returns {Promise<void>} Resolves when the write can continue.
+ * @param response HTTP response stream.
+ * @param data Serialized event payload.
+ * @param event Optional event name.
+ * @param signal Shared request cancellation signal.
+ * @returns Resolves when the write can continue.
  */
-const writeSse = async (response, data, event, signal) => {
+const writeSse = async (response: ServerResponse, data: string, event: string | undefined, signal: AbortSignal): Promise<void> => {
   signal.throwIfAborted();
 
   // Backpressure must pause upstream reads and respect the request deadline.

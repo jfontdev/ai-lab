@@ -225,7 +225,7 @@
   register: backend_express_package
 
 - name: Install Node.js dependencies when inputs changed
-  ansible.builtin.command: "{{ node_bin_dir }}/npm ci --omit=dev"
+  ansible.builtin.command: "{{ node_bin_dir }}/npm ci --include=dev"
   environment:
     PATH: "{{ node_bin_dir }}:/usr/local/bin:/usr/bin:/bin"
   args:
@@ -248,21 +248,56 @@
 # Detect edits to the local checkout as well as remote code updates.
 - name: Read backend entrypoint checksum
   ansible.builtin.stat:
-    path: "{{ app_dir }}/server.js"
+    path: "{{ app_dir }}/tsconfig.json"
     checksum_algorithm: sha256
   register: backend_entrypoint
 
 - name: Read backend library checksums
   ansible.builtin.find:
-    paths: "{{ app_dir }}/lib"
-    patterns: '*.js'
+    paths: "{{ app_dir }}/src"
+    patterns: '*.ts'
     recurse: true
     get_checksum: true
   register: backend_libraries
 
+- name: Compute backend build fingerprint
+  ansible.builtin.set_fact:
+    backend_build_fingerprint: "{{ ([backend_dependency_fingerprint, backend_entrypoint.stat.checksum] + (backend_libraries.files | sort(attribute='path') | map(attribute='path') | list) + (backend_libraries.files | sort(attribute='path') | map(attribute='checksum') | list)) | join(':') | hash('sha256') }}"
+
+- name: Check compiled release stamp
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/dist/.build-{{ backend_build_fingerprint }}"
+  register: backend_build_stamp
+
+- name: Check compiled backend entrypoint
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/dist/server.js"
+  register: backend_compiled_entrypoint
+
+- name: Build backend when sources or dependencies change
+  ansible.builtin.command: "{{ node_bin_dir }}/npm run build"
+  environment:
+    PATH: "{{ node_bin_dir }}:/usr/local/bin:/usr/bin:/bin"
+  args:
+    chdir: "{{ app_dir }}"
+  become_user: "{{ app_user }}"
+  register: backend_build
+  notify: Restart ai-backend
+  when:
+    - not ansible_check_mode
+    - not backend_build_stamp.stat.exists or not backend_compiled_entrypoint.stat.exists or backend_npm_install.changed | default(false)
+
+- name: Record successful backend build
+  ansible.builtin.copy:
+    content: "{{ backend_build_fingerprint }}\n"
+    dest: "{{ app_dir }}/dist/.build-{{ backend_build_fingerprint }}"
+    mode: '0644'
+  become_user: "{{ app_user }}"
+  when: backend_build.changed | default(false)
+
 - name: Compute backend deployment fingerprint
   ansible.builtin.set_fact:
-    backend_deployment_fingerprint: "{{ ([app_dir, backend_dependency_fingerprint, backend_credential_fingerprint, backend_entrypoint.stat.checksum, (lookup('ansible.builtin.template', 'ai-backend.service.j2') | hash('sha256'))] + (backend_libraries.files | sort(attribute='path') | map(attribute='path') | list) + (backend_libraries.files | sort(attribute='path') | map(attribute='checksum') | list)) | join(':') | hash('sha256') }}"
+    backend_deployment_fingerprint: "{{ ([app_dir, backend_dependency_fingerprint, backend_credential_fingerprint, backend_build_fingerprint, (lookup('ansible.builtin.template', 'ai-backend.service.j2') | hash('sha256'))] + (backend_libraries.files | sort(attribute='path') | map(attribute='path') | list) + (backend_libraries.files | sort(attribute='path') | map(attribute='checksum') | list)) | join(':') | hash('sha256') }}"
 
 - name: Create backend state directory
   ansible.builtin.file:

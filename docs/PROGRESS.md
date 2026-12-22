@@ -677,3 +677,9 @@ Al cerrar, Ollama, backend y Docker seguían activos; PIDs de Ollama y backend i
 - Preparar llama.cpp en entorno aislado con revisiones fijadas, validar acceso GPU del usuario y SDK dependiente de hardware. Solicitar aprobación si se necesitan paquetes, cambios de grupos o configuración privilegiada. Comparar Ollama/llama.cpp ROCm y Vulkan con igualdad de condiciones.
 - Verificar compatibilidad exacta de cada candidato con revisiones backend GPU y artefactos disponibles, cuantización y presupuesto de memoria antes de realizar downloads. No se han determinado aún las versiones mínimas de Ollama para los nuevos modelos, ni se han realizado inferencias con ellos.
 - Reproducir la auditoría estática del backend con upstream simulado y resolver sus problemas de streaming y métricas en rama aislada. Revisar drift Ansible, protección de secretos y puertos antes de planificar un despliegue.
+
+## 2026-12-22 (UTC) · Fase 5.1
+
+Rama `feat/gateway-typescript` sobre `3706f2c`. Migración a TypeScript estricto, NodeNext y compilación en `dist/`. Arquitectura de routers, controladores, servicios, proveedores y errores documentada en AGENTS.md. Ansible compila cuando cambia la huella de fuentes o dependencias y systemd ejecuta el JavaScript compilado.
+
+Validación aislada con Node 26.15.1: `npm run typecheck` y `npm test` (29/29). Ambos perfiles Ansible superan `--syntax-check`. Pendientes convergencia en VM, smoke test real y despliegue autorizado.

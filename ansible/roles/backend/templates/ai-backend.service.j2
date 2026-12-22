@@ -14,11 +14,10 @@ User=ai-backend
 RuntimeDirectory=ai-lab-backend
 RuntimeDirectoryMode=0755
 WorkingDirectory=/run/ai-lab-backend
-BindReadOnlyPaths={{ app_dir }}/server.js:/run/ai-lab-backend/server.js
+BindReadOnlyPaths={{ app_dir }}/dist:/run/ai-lab-backend/dist
 BindReadOnlyPaths={{ app_dir }}/package.json:/run/ai-lab-backend/package.json
-BindReadOnlyPaths={{ app_dir }}/lib:/run/ai-lab-backend/lib
 BindReadOnlyPaths={{ app_dir }}/node_modules:/run/ai-lab-backend/node_modules
-ExecStart={{ node_bin_dir }}/node /run/ai-lab-backend/server.js
+ExecStart={{ node_bin_dir }}/node /run/ai-lab-backend/dist/server.js
 Restart=always
 RestartSec=3
 

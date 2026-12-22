@@ -1,0 +1,155 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { modelName } from '../providers/ollama.js';
+
+const GiB = 1024 ** 3;
+
+export interface BackendConfig {
+  /** HTTP listening address. */
+  host: string;
+  /** HTTP listening port. */
+  port: number;
+  /** SHA-256 digest of the configured bearer token. */
+  apiKeyDigest: Buffer | null;
+  /** TLS credentials for direct HTTPS. */
+  tls: { cert: Buffer; key: Buffer } | null;
+  /** Ollama API origin. */
+  ollamaUrl: URL;
+  /** Default local model tag. */
+  defaultModel: string;
+  /** Optional set of canonical permitted tags. */
+  allowedModels: Set<string> | null;
+  /** Maximum installed model size in bytes. */
+  maxModelBytes: number;
+  /** Minimum available general memory in bytes. */
+  minAvailableRamBytes: number;
+  /** GPU memory reserved for buffers and context, in bytes. */
+  vramReserveBytes: number;
+  /** Requested context capacity in tokens. */
+  context: number;
+  /** Ollama model residency duration. */
+  keepAlive: string;
+  /** Maximum prompt size in UTF-8 bytes. */
+  promptBytes: number;
+  /** Request deadline in milliseconds, including queue time. */
+  timeoutMs: number;
+  /** Maximum number of waiting chat requests. */
+  queueLimit: number;
+}
+
+/**
+ * Validates an integer environment setting within an inclusive range.
+ * @param env Environment variables.
+ * @param name Setting name.
+ * @param fallback Default when the variable is absent.
+ * @param min Minimum accepted value.
+ * @param max Maximum accepted value.
+ * @returns Validated setting.
+ * @throws If the setting is invalid.
+ */
+const integerSetting = (env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max = Number.MAX_SAFE_INTEGER): number => {
+  const value = env[name] === undefined ? fallback : Number(env[name]);
+
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    throw new Error(`Invalid ${name}`);
+  }
+
+  return value;
+};
+
+/**
+ * Reads a credential file without including its contents in startup errors.
+ * @param path Credential file path.
+ * @param setting Name of the configuration setting.
+ * @returns Credential contents.
+ */
+const readCredential = (path: string, setting: string): Buffer => {
+  try {
+    return readFileSync(path);
+  } catch {
+    throw new Error(`Unable to read ${setting}`);
+  }
+};
+
+/**
+ * Hashes a bearer token before comparison so both buffers have a fixed length.
+ * @param token Bearer token.
+ * @returns SHA-256 digest.
+ */
+const tokenDigest = (token: string): Buffer => createHash('sha256').update(token, 'utf8').digest();
+
+/**
+ * Loads the optional token and TLS credentials and enforces safe listener settings.
+ * @param env Environment variables.
+ * @param host Configured listener address.
+ * @returns Security settings.
+ */
+const securitySettings = (env: NodeJS.ProcessEnv, host: string): Pick<BackendConfig, 'apiKeyDigest' | 'tls'> => {
+  let apiKeyDigest: BackendConfig['apiKeyDigest'] = null;
+  let tls: BackendConfig['tls'] = null;
+
+  if (env.BACKEND_API_KEY_FILE !== undefined) {
+    const token = readCredential(env.BACKEND_API_KEY_FILE, 'BACKEND_API_KEY_FILE').toString('utf8').trim();
+
+    if (!/^[A-Za-z0-9._~-]{32,256}$/.test(token)) {
+      throw new Error('Invalid backend API key');
+    }
+
+    apiKeyDigest = tokenDigest(token);
+  }
+
+  if (env.BACKEND_TLS_CERT_FILE !== undefined || env.BACKEND_TLS_KEY_FILE !== undefined) {
+    if (!env.BACKEND_TLS_CERT_FILE || !env.BACKEND_TLS_KEY_FILE) {
+      throw new Error('Both backend TLS credential files are required');
+    }
+
+    tls = {
+      cert: readCredential(env.BACKEND_TLS_CERT_FILE, 'BACKEND_TLS_CERT_FILE'),
+      key: readCredential(env.BACKEND_TLS_KEY_FILE, 'BACKEND_TLS_KEY_FILE'),
+    };
+  }
+
+  // External interfaces require both authentication and encrypted transport.
+  if (!['127.0.0.1', '::1'].includes(host) && (!apiKeyDigest || !tls)) {
+    throw new Error('External backend listeners require an API key and TLS');
+  }
+
+  return { apiKeyDigest, tls };
+};
+
+/**
+ * Loads runtime settings, including the memory budget measured on the GEEKOM.
+ * @param env Environment variables.
+ * @returns Validated application configuration.
+ * @throws If an origin or numeric setting is invalid.
+ */
+const loadConfig = (env: NodeJS.ProcessEnv = process.env): BackendConfig => {
+  const ollamaUrl = new URL(env.OLLAMA_URL || 'http://127.0.0.1:11434');
+
+  if (!['http:', 'https:'].includes(ollamaUrl.protocol) || ollamaUrl.username || ollamaUrl.password) {
+    throw new Error('Invalid OLLAMA_URL');
+  }
+
+  const allowed = env.OLLAMA_ALLOWED_MODELS?.split(',').map(name => name.trim()).filter(Boolean);
+
+  const host = env.HOST || '127.0.0.1';
+
+  return {
+    host,
+    ...securitySettings(env, host),
+    port: integerSetting(env, 'PORT', 3000, 1, 65535),
+    ollamaUrl,
+    defaultModel: env.OLLAMA_MODEL || 'gemma4:e4b',
+    allowedModels: allowed?.length ? new Set(allowed.map(modelName)) : null,
+    maxModelBytes: integerSetting(env, 'OLLAMA_MAX_MODEL_BYTES', 20 * GiB, 1),
+    minAvailableRamBytes: integerSetting(env, 'OLLAMA_MIN_AVAILABLE_RAM_BYTES', 2 * GiB, 0),
+    vramReserveBytes: integerSetting(env, 'OLLAMA_VRAM_RESERVE_BYTES', 2 * GiB, 0),
+    context: integerSetting(env, 'OLLAMA_NUM_CTX', 4096, 1),
+    keepAlive: env.OLLAMA_KEEP_ALIVE ?? '30s',
+    promptBytes: integerSetting(env, 'CHAT_MAX_PROMPT_BYTES', 64 * 1024, 1),
+    timeoutMs: integerSetting(env, 'CHAT_TIMEOUT_MS', 240_000, 1, 2 ** 31 - 1),
+    queueLimit: integerSetting(env, 'CHAT_QUEUE_LIMIT', 1, 0),
+  };
+};
+
+export { loadConfig, tokenDigest };
