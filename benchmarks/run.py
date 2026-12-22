@@ -98,6 +98,8 @@ class Host:
                          if (p / "mem_info_vram_total").is_file()), None)
         self.gpu_sensor = sensor_path("amdgpu")
         self.cpu_sensor = sensor_path("k10temp")
+        self.dimm_sensors = [path.parent for path in Path("/sys/class/hwmon").glob("hwmon*/name")
+                             if read_text(path) == "spd5118"]
 
     def sample(self):
         mem = {}
@@ -127,6 +129,11 @@ class Host:
             sample["gpu_clock_mhz"] = number(self.gpu_sensor / "freq1_input", 1000000)
         if self.cpu_sensor:
             sample["cpu_temp_c"] = number(self.cpu_sensor / "temp1_input", 1000)
+        if self.dimm_sensors:
+            readings = [number(path / "temp1_input", 1000) for path in self.dimm_sensors]
+            limits = [number(path / "temp1_max", 1000) for path in self.dimm_sensors]
+            sample["dimm_temp_c"] = max((value for value in readings if value is not None), default=None)
+            sample["dimm_temp_limit_c"] = min((value for value in limits if value is not None and value > 0), default=None)
         return sample
 
     def metadata(self):
@@ -212,6 +219,9 @@ def safety_reason(sample, initial, args):
     for key in ("cpu_temp_c", "gpu_temp_c"):
         if sample.get(key) is not None and sample[key] >= args.max_temp_c:
             return f"{key} reached threshold"
+    dimm, dimm_limit = sample.get("dimm_temp_c"), sample.get("dimm_temp_limit_c")
+    if dimm is not None and dimm_limit is not None and dimm >= dimm_limit:
+        return "DIMM temperature reached sensor high threshold"
     return None
 
 
@@ -256,6 +266,35 @@ def make_plan(corpus, targets, limits, repeats, quality):
                    "scorer": case["scorer"], "expected": case["expected"]}
 
 
+def cold_warm_plan(plan, warm_repeats):
+    cold, warm = plan[:2]
+    return [cold, *[{**warm, "repetition": repetition}
+                    for repetition in range(1, warm_repeats + 1)]]
+
+
+def gemma4_text_prompt(prompt):
+    """Single user turn, no tools, images or thinking, matching Ollama v0.20.5."""
+    return "<bos><|turn>user\n" + prompt.strip() + "<turn|>\n<|turn>model\n"
+
+
+def quality_only_plan(corpus, limit):
+    return [{"case_id": case["id"], "phase": "cold" if index == 0 else "quality",
+             "repetition": 1, "prompt": case["prompt"], "num_predict": limit,
+             "scorer": case["scorer"], "expected": case["expected"]}
+            for index, case in enumerate(corpus["quality"])]
+
+
+def tokenizer_probe_plan():
+    # A single generated token keeps this a lightweight check of input token counts.
+    prompts = [("one-word", "hello"), ("repeat-128", " ".join(["hello"] * 128)),
+               ("repeat-512", " ".join(["hello", "world"] * 256)),
+               ("hello-512", " ".join(["hello"] * 512)),
+               ("hello-2048", " ".join(["hello"] * 2048))]
+    return [{"case_id": case, "phase": "cold" if index == 0 else "warm-varied-prompt",
+             "repetition": 1, "prompt": prompt, "num_predict": 1}
+            for index, (case, prompt) in enumerate(prompts)]
+
+
 def quality_score(case, text):
     if case["scorer"] == "exact":
         return int(text.strip() == case["expected"])
@@ -298,7 +337,9 @@ def parse_stream(response, started, record):
             raise BenchmarkError("NDJSON record is not an object")
         if item.get("error"):
             raise BenchmarkError(f"Ollama error: {item['error']}")
-        visible, hidden = item.get("response", ""), item.get("thinking", "")
+        message = item.get("message", {})
+        visible = item.get("response", message.get("content", ""))
+        hidden = item.get("thinking", message.get("thinking", ""))
         if not isinstance(visible, str) or not isinstance(hidden, str):
             raise BenchmarkError("Invalid response/thinking fields in NDJSON")
         if (visible or hidden) and record["ttft_first_s"] is None:
@@ -323,6 +364,7 @@ def aggregate(samples):
         ("vram_used_bytes", max, "peak_vram_bytes"),
         ("gtt_used_bytes", max, "peak_gtt_bytes"),
         ("cpu_temp_c", max, "peak_cpu_c"), ("gpu_temp_c", max, "peak_gpu_c"),
+        ("dimm_temp_c", max, "peak_dimm_c"),
         ("gpu_busy_pct", max, "peak_gpu_busy_pct"), ("gpu_power_w", max, "peak_gpu_power_w"),
     ):
         values = [sample[key] for sample in samples if sample.get(key) is not None]
@@ -350,11 +392,23 @@ def run_request(client, host, model, case, args, request_id, last):
                            "temperature": 0, "seed": args.seed}}
     if "thinking" in model["capabilities"]:
         payload["think"] = False
+    chat = getattr(args, "gemma4_chat", False)
+    if getattr(args, "raw", False) or chat:
+        payload["options"].update({"num_thread": 12, "num_batch": 512, "top_k": 64,
+                                   "top_p": 0.95, "min_p": 0, "repeat_penalty": 1.0})
+    if chat:
+        payload.pop("prompt")
+        payload["messages"] = [{"role": "user", "content": case["prompt"]}]
+    elif getattr(args, "raw", False):
+        payload["raw"] = True
     record = {"request_id": request_id, "timestamp_utc": now(),
               "model": model["name"], "digest": model["digest"], "case": case,
               "prompt_sha256": sha256(case["prompt"]), "request": payload,
               "residents_before": before, "ttft_first_s": None, "ttft_visible_s": None,
               "terminal": None, "status": "failed"}
+    if chat:
+        record["rendered_prompt"] = gemma4_text_prompt(case["prompt"])
+        record["rendered_prompt_sha256"] = sha256(record["rendered_prompt"])
     samples = [{"elapsed_s": 0.0, **initial}]
     stopped = threading.Event()
     abort_reasons = []
@@ -403,7 +457,7 @@ def run_request(client, host, model, case, args, request_id, last):
         # The monitor shuts this socket down if a resource or wall-clock limit
         # is crossed, including when Ollama has yet to emit its first token.
         connection.sock.settimeout(args.timeout)
-        connection.request("POST", "/api/generate", json.dumps(payload).encode("utf-8"),
+        connection.request("POST", "/api/chat" if chat else "/api/generate", json.dumps(payload).encode("utf-8"),
                            {"Content-Type": "application/json"})
         with connection.getresponse() as response:
             record["headers_s"] = time.monotonic() - started
@@ -428,7 +482,9 @@ def run_request(client, host, model, case, args, request_id, last):
             record["status"] = "failed"
     if record["terminal"] is not None:
         record.update(metrics(record["terminal"]))
-    if case["phase"] == "quality" and record["status"] == "ok":
+        if case["num_predict"] == 1:
+            record["generation_tps"] = None  # one-token probe has no sustained decode interval
+    if "scorer" in case and record["status"] == "ok":
         record["quality_score"] = quality_score(case, record["output"])
     record["memory_and_thermal"] = aggregate(samples)
     try:
@@ -460,7 +516,7 @@ def summarize(output, records):
     fields = ["model", "case_id", "phase", "num_predict", "repetition", "status", "prompt_eval_count",
               "prompt_eval_cached_count", "prompt_uncached_count", "prefill_basis", "eval_count", "done_reason",
               "prefill_tps", "generation_tps", "load_s", "ttft_first_s", "ttft_visible_s", "elapsed_s",
-              "peak_vram_gib", "min_ram_gib", "swap_growth_mib", "peak_cpu_c", "peak_gpu_c", "quality_score", "error"]
+              "peak_vram_gib", "min_ram_gib", "swap_growth_mib", "peak_cpu_c", "peak_gpu_c", "peak_dimm_c", "quality_score", "error"]
     rows = []
     for record in records:
         case, terminal = record["case"], record.get("terminal") or {}
@@ -504,6 +560,12 @@ def parse_args(argv=None):
     parser.add_argument("--context", type=int, default=4096)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--skip-quality", action="store_true")
+    parser.add_argument("--gemma4-chat", action="store_true", help="Use native Ollama single-user Gemma 4 chat")
+    parser.add_argument("--quality-only", action="store_true", help="Run only the versioned quality cases")
+    parser.add_argument("--raw", action="store_true", help="Use literal prompts and matched llama-server sampling settings")
+    parser.add_argument("--tokenizer-probe", action="store_true", help="Check simple literal input token counts with one output token")
+    parser.add_argument("--cold-warm-only", action="store_true", help="Only perform the first literal prompt and its identical warm repetitions")
+    parser.add_argument("--warm-repeats", type=int, default=1, help="Number of identical warm requests in a cold-warm-only plan")
     parser.add_argument("--interval", type=float, default=0.25)
     parser.add_argument("--timeout", type=float, default=240)
     parser.add_argument("--start-ram-gib", type=float, default=2)
@@ -513,7 +575,17 @@ def parse_args(argv=None):
     parser.add_argument("--max-temp-c", type=float, default=90)
     parser.add_argument("--output", type=Path, default=HERE / "results" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
     args = parser.parse_args(argv)
-    positive = [args.repeats, args.interval, args.timeout, args.start_ram_gib, args.min_ram_gib,
+    if args.gemma4_chat and (args.raw or any(not name.startswith("gemma4:") for name in args.models)):
+        parser.error("Gemma 4 chat mode requires Gemma 4 models and no --raw")
+    if args.quality_only and (args.tokenizer_probe or args.cold_warm_only):
+        parser.error("Quality-only cannot be combined with a reduced performance plan")
+    if args.tokenizer_probe and not args.raw:
+        parser.error("The tokenizer probe requires --raw")
+    if args.tokenizer_probe and args.cold_warm_only:
+        parser.error("Choose either tokenizer-probe or cold-warm-only")
+    if args.warm_repeats != 1 and not args.cold_warm_only:
+        parser.error("--warm-repeats requires --cold-warm-only")
+    positive = [args.repeats, args.warm_repeats, args.interval, args.timeout, args.start_ram_gib, args.min_ram_gib,
                 args.vram_reserve_gib, args.max_swap_growth_mib, args.max_temp_c, *args.limits]
     if any(not math.isfinite(value) or value <= 0 for value in positive):
         parser.error("Repetitions, limits, intervals, timeouts and resource thresholds must be finite and positive")
@@ -535,7 +607,12 @@ def campaign(args):
         contexts = model["advertised_context_lengths"].values()
         if contexts and args.context > min(contexts):
             raise BenchmarkError(f"Requested context exceeds the model's advertised maximum: {model['name']}")
-    plan = list(make_plan(corpus, args.targets, args.limits, args.repeats, not args.skip_quality))
+    plan = (tokenizer_probe_plan() if args.tokenizer_probe else
+            list(make_plan(corpus, args.targets, args.limits, args.repeats, not args.skip_quality)))
+    if args.quality_only:
+        plan = quality_only_plan(corpus, max(args.limits))
+    elif args.cold_warm_only:
+        plan = cold_warm_plan(plan, args.warm_repeats)
     args.output.mkdir(parents=True, exist_ok=False)
     metadata = {"schema_version": 1, "started_utc": now(), "runtime": "Ollama",
                 "version": client.json("/api/version"), "url": client.base_url,

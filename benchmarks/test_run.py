@@ -136,6 +136,12 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIsNone(value["prompt_uncached_count"])
         self.assertIsNone(value["generation_tps"])
 
+    def test_dimm_uses_reported_sensor_limit(self):
+        sample = FakeHost().sample()
+        args = arguments()
+        self.assertIsNone(run.safety_reason({**sample, "dimm_temp_c": 54.9, "dimm_temp_limit_c": 55}, sample, args))
+        self.assertIn("DIMM", run.safety_reason({**sample, "dimm_temp_c": 55, "dimm_temp_limit_c": 55}, sample, args))
+
     def test_upstream_http_error_and_stream_errors(self):
         for mode, message in [("http-error", "HTTP 503"), ("ndjson-error", "fixture upstream error"),
                               ("missing-done", "without a terminal record")]:
