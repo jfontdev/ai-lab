@@ -106,16 +106,33 @@
       - docker_key_stat.stat.mode | default('') in ['0644', '0444']
   when: not ansible_check_mode
 
+# GPG requires a home directory even for --show-keys. Use a disposable one.
 - name: Verify the official Docker signing key fingerprint
-  ansible.builtin.command:
-    argv: [gpg, --batch, --no-options, --with-colons, --show-keys, "{{ docker_signing_key }}"]
-  register: docker_key_details
-  changed_when: false
-  failed_when: >-
-    docker_key_details.rc != 0 or
-    (docker_key_details.stdout_lines | select('match', '^pub:') | list | length) != 1 or
-    docker_key_details.stdout is not search('(?m)^fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:')
   when: not ansible_check_mode
+  block:
+    - name: Create temporary GPG verification directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: ai-lab-gpg-
+      register: docker_key_workspace
+      changed_when: false
+
+    - name: Verify Docker signing key in the private temporary directory
+      ansible.builtin.command:
+        argv: [gpg, --homedir, "{{ docker_key_workspace.path }}", --batch, --no-options, --with-colons, --show-keys, "{{ docker_signing_key }}"]
+      register: docker_key_details
+      changed_when: false
+      failed_when: >-
+        docker_key_details.rc != 0 or
+        (docker_key_details.stdout_lines | select('match', '^pub:') | list | length) != 1 or
+        docker_key_details.stdout is not search('(?m)^fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:')
+  always:
+    - name: Remove temporary GPG verification directory
+      ansible.builtin.file:
+        path: "{{ docker_key_workspace.path }}"
+        state: absent
+      changed_when: false
+      when: docker_key_workspace.path is defined
 
 - name: Add Docker repository only when absent
   ansible.builtin.apt_repository:
