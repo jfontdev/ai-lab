@@ -2,11 +2,12 @@
 # Initial 4.4 deployment. Run from a reviewed detached release checkout as jordi.
 set -euo pipefail
 
-if [[ $# != 3 || $1 != --apply ]]; then
-  echo "Usage: $0 --apply PRIVATE_CREDENTIAL_DIRECTORY BACKUP_LABEL" >&2
+if [[ $# != 3 || ( $1 != --apply && $1 != --resume ) ]]; then
+  echo "Usage: $0 --apply|--resume PRIVATE_CREDENTIAL_DIRECTORY BACKUP_LABEL" >&2
   exit 2
 fi
 
+operation=$1
 credential_dir=$(realpath "$2")
 backup_label=$3
 if [[ ! "$backup_label" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$ ]]; then
@@ -27,7 +28,12 @@ printf 'Release commit: %s\n' "$(git -C "$release_dir" rev-parse HEAD)"
 sudo -v
 # No backup quiescence or configuration changes until all privileged checks pass.
 sudo python3 "$release_dir/ansible/maintenance/preflight.py" --credentials "$credential_dir"
-sudo python3 "$release_dir/ansible/maintenance/backup.py" --label "$backup_label" --confirm-quiesce
+if [[ "$operation" == --apply ]]; then
+  sudo python3 "$release_dir/ansible/maintenance/backup.py" --label "$backup_label" --confirm-quiesce
+else
+  # Reuse the completed backup only when preflight confirms the original state.
+  sudo sh -c 'cd "$1" && sha256sum -c SHA256SUMS' sh "/var/backups/ai-lab/$backup_label"
+fi
 sudo python3 "$release_dir/ansible/maintenance/install_credentials.py" --source "$credential_dir"
 
 # Keep persistent Qdrant data at the original production checkout path.

@@ -64,6 +64,14 @@ The first run sets the Qdrant migration flag with the verified backup directory.
 
 The API changes from the previous HTTP endpoint to HTTPS with a trusted CA and token. Ollama, Qdrant and backend can restart, and OpenWebUI/Qdrant are temporarily unavailable during the consistent archive. No model download is requested. After applying, follow [`VERIFY.md`](VERIFY.md): verify local and LAN health, TLS/authenticated chat, negative requests before inference, no outside-LAN access, and a single bounded E2B GPU request after approval. Keep the backup and original container until recovery tests and the owner have accepted the release. OpenWebUI still uses HTTP within the restricted LAN.
 
+## Resume an interrupted initial deployment
+
+If the first run stops before any service migration and the original services/containers are still in their baseline state, a reviewed corrected release can resume using the completed backup label. The script repeats preflight and verifies the existing backup checksums before it installs credentials and runs Ansible; it does not stop both data containers again. Keep the maintenance window quiet. If service or firewall migration has already occurred, review the actual state and recovery procedure rather than using this initial-resume path.
+
+```bash
+./ansible/maintenance/deploy.sh --resume /private/new-bundle ORIGINAL_BACKUP_LABEL
+```
+
 ## Rollback
 
 If convergence fails, first inspect the failed task and current health. Do not retry destructive operations or start the preserved Qdrant container while another instance uses the data mount. For the initial 4.4 migration, the following operation verifies the successful backup, original checkout and container identity before restoring the original container and service configuration. It removes only the newly installed AI Lab firewall table and managed unit/drop-ins, and keeps new credentials private. It preserves any failed replacement container under a different name instead of deleting it.
