@@ -94,7 +94,9 @@
 
 # Install production Node.js dependencies only.
 - name: Install Node.js dependencies
-  command: npm ci --omit=dev
+  command: "{{ node_bin_dir }}/npm ci --omit=dev"
+  environment:
+    PATH: "{{ node_bin_dir }}:/usr/local/bin:/usr/bin:/bin"
   args:
     chdir: "{{ app_dir }}"
   become: yes

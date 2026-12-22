@@ -1,5 +1,13 @@
 # AI Lab · Registro de progreso
 
+## 2026-12-22 (UTC) · Fase 4.1: versiones y runtime
+
+**Rama:** `feat/ansible-hardening` desde `main` (`f052d84`). Node.js v26.15.1 LTS descargado desde nodejs.org y verificado por SHA-256, extraído en `/tmp/ai-lab-node26-test`. Con esa ruta al inicio de PATH, `npm ci --offline --omit=dev --no-audit --no-fund` y `npm test` pasan (23/23); arranque directo en puerto 13001 con `/health` HTTP 200 y cierre del proceso temporal. El servicio existente usa `/usr/bin/node` v20.20.2 y conserva el PID 42726 durante la revisión.
+
+- Node versionado bajo `/opt/ai-lab/node`, versión de `.nvmrc`, checksum oficial x64/arm64, dependencias `libatomic1` y `xz-utils`, ejecución explícita de npm y systemd. Se preserva el Node del sistema.
+- Imágenes Docker fijadas a los digests observados, paquetes Docker a las versiones instaladas y disponibles en la caché apt, colecciones `community.docker` 3.7.0 y `community.general` 8.3.0. Instalación nueva de Ollama AMD64 ROCm 0.20.5 mediante archivos oficiales con digests de la API de releases; la instalación existente se comprueba previamente.
+- Ambos perfiles Ansible pasan `--syntax-check` con ansible-core 2.16.3. Inventario local válido. No se ha ejecutado convergencia ni aplicado el playbook al host. Pendiente fase 4.2 (reconciliación de servicios e idempotencia), 4.3 (seguridad) y 4.4 (ensayo de convergencia y despliegue acordado).
+
 ## 2026-12-22 (UTC) · Backend fiable (fase 3)
 
 **Rama:** `fix/backend-streaming` desde `main` (`94206b9`, merge de los benchmarks compactos). Desarrollo en `~/ai-lab-experiments/backend`, Node.js 22.22.3 y Ollama 0.20.5. El checkout de producción no se ha actualizado ni reiniciado.

@@ -18,6 +18,16 @@ ANSIBLE_CONFIG=ansible.local.cfg ansible-playbook playbook.yml --syntax-check
 ansible-inventory -i inventory.local.yml --graph
 ```
 
+## Runtime version (target host)
+
+```bash
+/opt/ai-lab/node/node-v26.15.1-linux-x64/bin/node --version
+systemctl show ai-backend -p ExecStart
+ollama --version
+```
+
+Expect Node v26.15.1 (use the corresponding arm64 path on ARM64), that versioned executable in the backend unit, and Ollama 0.20.5. Compare Docker image digests with `roles/docker/defaults/main.yml`.
+
 ## 2) Core services status (target host)
 
 ```bash

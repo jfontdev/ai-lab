@@ -88,6 +88,8 @@ Rama sugerida `fix/backend-streaming`. Se puede desarrollar y probar con un upst
 
 ## Fase 4 · Ansible reproducible y seguridad (0.3.x)
 
+**Avance 4.1:** Node 26.15.1 verificado y pruebas backend 23/23 con ese runtime. Ansible fija versiones y artefactos de referencia. Pendiente reconciliación, seguridad, convergencia y despliegue.
+
 Rama sugerida `feat/ansible-hardening`. Reconciliar la configuración efectiva inventariada en PROGRESS.md antes de aplicar tareas al host.
 
 - Parametrizar y fijar versiones/digests de imágenes, Node.js, Ollama y colecciones; verificar procedencia y checksum para descargas; alinear runtime Node real con el documentado.

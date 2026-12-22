@@ -8,7 +8,7 @@ Type=simple
 User={{ app_user }}
 WorkingDirectory={{ app_dir }}
 
-ExecStart=/usr/bin/node {{ app_dir }}/server.js
+ExecStart={{ node_bin_dir }}/node {{ app_dir }}/server.js
 
 Restart=always
 RestartSec=3

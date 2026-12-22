@@ -4,6 +4,11 @@ All notable changes to the AI Lab Ansible project are documented in this file.
 
 The format follows Keep a Changelog style and uses Semantic Versioning.
 
+## [Unreleased]
+
+- Provision Node.js 26 from a versioned official archive with pinned SHA-256 and explicitly select it for npm and the backend service.
+- Pin reference Docker packages, image digests, Ansible collections and Ollama release archives.
+
 ## [0.2.1] - 2026-04-18
 
 ### Fixed

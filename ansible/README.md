@@ -84,7 +84,7 @@ ansible-playbook -i inventory.ini playbook.yml \
 
 ## What Gets Installed
 
-- Base packages + Node.js 22 LTS + Docker repo
+- Base packages + Node.js 26 LTS + Docker repo
 - Ollama (`ollama` + `ollama-warmup` services)
 - Docker containers: `qdrant`, `open-webui`
 - Backend systemd service: `ai-backend`
@@ -104,3 +104,12 @@ Use `VERIFY.md` for the full checklist.
 ## Versioning
 
 See `CHANGELOG.md`.
+
+## Runtime and dependency versions
+
+- Node.js follows `.nvmrc`. The base role verifies the official archive against SHA-256 values in `group_vars/all.yml` and installs under `/opt/ai-lab/node`. npm and systemd use the versioned executable. Update `.nvmrc` and the checksum map together. Existing system Node and NodeSource repositories remain available for other applications.
+- Ollama defaults to 0.20.5. Fresh x86-64 installations verify official base and ROCm archives against GitHub release asset digests. Existing installations must match the configured version. Plan upgrades separately.
+- Docker packages and image digests follow the observed Ubuntu 24.04 host. Override `docker_packages`, `qdrant_image` and `openwebui_image` for reviewed upgrades. The apt repository must provide the configured versions.
+- Collections are fixed in `requirements.yml`. Update them deliberately and validate both inventory profiles.
+
+Review storage, network and restart behavior in the remaining hardening steps before applying. Verify convergence in a disposable host before production.

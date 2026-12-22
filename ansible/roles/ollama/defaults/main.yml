@@ -3,3 +3,10 @@
 ollama_pull_models: false
 # Toggle installation/enablement of the warmup service.
 ollama_warmup_enabled: true
+# Reference AMD64 ROCm release. Existing installations are checked, not upgraded.
+ollama_version: '0.20.5'
+ollama_release_checksums:
+  '0.20.5':
+    ollama-linux-amd64.tar.zst: 297fd50c2349b8bc83f5c87eae757381c1532c10fe0a813064e6814cdb9c90bb
+    ollama-linux-amd64-rocm.tar.zst: fe56b5e61f6e369911500a9b4ec739a0adc440ddd47b4980a8ccfaa619daa71a
+ollama_install_cache: /var/cache/ai-lab/ollama

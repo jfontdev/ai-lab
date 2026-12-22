@@ -1,27 +1,60 @@
 ---
-# Detect existing Ollama installation to keep install idempotent.
-- name: Check if Ollama is installed
-  command: which ollama
-  register: ollama_check
-  failed_when: false
+# Preserve an existing installation and require an explicit upgrade procedure.
+- name: Check existing Ollama executable
+  ansible.builtin.stat:
+    path: /usr/local/bin/ollama
+  register: ollama_binary
+
+- name: Check existing Ollama version
+  ansible.builtin.command: /usr/local/bin/ollama --version
+  register: ollama_current_version
   changed_when: false
+  failed_when: >-
+    ollama_current_version.rc != 0 or
+    (ollama_current_version.stdout is not search('(?m)^ollama version is ' ~ (ollama_version | regex_escape) ~ '$'))
+  when: ollama_binary.stat.exists and not ansible_check_mode
 
-# Download official Ollama install script when missing.
-- name: Download Ollama install script
-  get_url:
-    url: https://ollama.ai/install.sh
-    dest: /tmp/ollama_install.sh
-    mode: '0755'
-  when: ollama_check.rc != 0
+# Fresh installations use the official AMD64 base and ROCm archives.
+- name: Install pinned Ollama release
+  when: not ollama_binary.stat.exists
+  block:
+    - name: Validate Ollama release artifacts
+      ansible.builtin.assert:
+        that:
+          - ansible_architecture == 'x86_64'
+          - ollama_version in ollama_release_checksums
+        fail_msg: Fresh Ollama installation requires the pinned AMD64 ROCm artifacts.
 
-# Execute Ollama installer only if binary is absent.
-- name: Run Ollama install script
-  command:
-    cmd: /tmp/ollama_install.sh
-    creates: /usr/local/bin/ollama
-  when: ollama_check.rc != 0
-  become: yes
-  notify: Restart Ollama
+    - name: Create Ollama download cache
+      ansible.builtin.file:
+        path: "{{ ollama_install_cache }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Download verified Ollama release archives
+      ansible.builtin.get_url:
+        url: "https://github.com/ollama/ollama/releases/download/v{{ ollama_version }}/{{ item.key }}"
+        dest: "{{ ollama_install_cache }}/{{ item.key }}"
+        checksum: "sha256:{{ item.value }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop: "{{ ollama_release_checksums[ollama_version] | dict2items }}"
+
+    # Extract the GPU libraries first so the executable is installed last.
+    - name: Extract ROCm libraries and Ollama executable
+      ansible.builtin.unarchive:
+        src: "{{ ollama_install_cache }}/{{ item }}"
+        dest: /usr/local
+        remote_src: true
+        owner: root
+        group: root
+      loop:
+        - ollama-linux-amd64-rocm.tar.zst
+        - ollama-linux-amd64.tar.zst
+      notify: Restart Ollama
 
 # Ensure dedicated system user exists for Ollama service.
 - name: Ensure ollama user exists

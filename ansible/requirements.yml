@@ -1,11 +1,7 @@
 ---
-# Required Ansible collections used by this project.
+# Collections installed on the reference control host.
 collections:
-  # Docker modules for container lifecycle management.
   - name: community.docker
-    # Minimum version with features used in this playbook.
-    version: ">=3.0.0"
-  # General utility modules for broader compatibility.
+    version: '3.7.0'
   - name: community.general
-    # Minimum tested version for this setup.
-    version: ">=8.0.0"
+    version: '8.3.0'

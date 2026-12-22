@@ -17,6 +17,9 @@
     name:
       - curl
       - unzip
+      - xz-utils
+      - zstd
+      - libatomic1
       - git
       - python3
       - python3-pip
@@ -45,14 +48,6 @@
     mode: '0644'
   become: yes
 
-# Download NodeSource repository signing key.
-- name: Download NodeSource GPG key
-  get_url:
-    url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
-    dest: /etc/apt/keyrings/nodesource.asc
-    mode: '0644'
-  become: yes
-
 # Register Docker apt repository for Docker CE packages.
 - name: Add Docker repository
   apt_repository:
@@ -60,26 +55,46 @@
     state: present
   become: yes
 
-# Register NodeSource apt repository for Node.js 22 LTS.
-- name: Add NodeSource Node.js 22.x repository
-  apt_repository:
-    repo: "deb [arch={{ deb_arch }} signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_22.x nodistro main"
-    state: present
-  become: yes
+# Install the official Node.js distribution in a versioned directory.
+- name: Validate Node.js architecture and checksum
+  ansible.builtin.assert:
+    that:
+      - ansible_architecture in node_arch_map
+      - node_version in node_release_checksums
+      - node_arch in node_release_checksums[node_version]
 
-# Refresh apt metadata after adding external repositories.
-- name: Update apt cache again
-  apt:
-    update_cache: yes
-  become: yes
+- name: Create Node.js installation directory
+  ansible.builtin.file:
+    path: "{{ node_install_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
 
-# Install Node.js runtime for backend service.
-- name: Install Node.js 22.x
-  apt:
-    name:
-      - nodejs
-    state: present
-  become: yes
+- name: Download verified Node.js distribution
+  ansible.builtin.get_url:
+    url: "https://nodejs.org/dist/v{{ node_version }}/{{ node_archive }}"
+    dest: "{{ node_install_root }}/{{ node_archive }}"
+    checksum: "sha256:{{ node_release_checksums[node_version][node_arch] }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Extract Node.js distribution
+  ansible.builtin.unarchive:
+    src: "{{ node_install_root }}/{{ node_archive }}"
+    dest: "{{ node_install_root }}"
+    remote_src: true
+    creates: "{{ node_bin_dir }}/node"
+    owner: root
+    group: root
+
+- name: Check installed Node.js version
+  ansible.builtin.command: "{{ node_bin_dir }}/node --version"
+  register: node_installed_version
+  changed_when: false
+  failed_when: node_installed_version.stdout != 'v' ~ node_version
+  when: not ansible_check_mode
 
 # Ensure application user exists for ownership and service execution.
 - name: Ensure app user exists
