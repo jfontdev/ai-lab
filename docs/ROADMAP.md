@@ -110,6 +110,18 @@ Rama sugerida `feat/ansible-hardening`. Reconciliar la configuración efectiva i
 
 ## Fase 5 · Gateway TypeScript, compatibilidad OpenAI, routing y RAG (0.4.0+)
 
+- [x] 5.1 — Migración a TypeScript estricto y compilación Ansible. Validación de tipos, 29 pruebas y sintaxis Ansible local/remota.
+- [x] 5.2 — API OpenAI de texto, inventario de modelos, streaming y respuestas completas. 39 pruebas con los SDK oficiales y proveedor simulado, más smoke test real E2B. [Contrato y ejemplos](openai-api.md).
+- [ ] 5.3 — Registro declarativo y routing de modelos.
+- [ ] 5.4 — Proveedor llama.cpp.
+- [ ] 5.5 — Visión, herramientas y JSON estructurado.
+- [ ] 5.6 — Embeddings e indexación documental.
+- [ ] 5.7 — RAG conversacional.
+- [ ] 5.8 — Observabilidad, integración y despliegue.
+
+Integración y despliegue pendientes de revisión, convergencia en VM y ventana autorizada.
+
+
 Ramas independientes para cada componente. Migrar gradualmente el backend estable a TypeScript con interfaces tipadas de proveedor, modelos, eventos y métricas. Construir y probar por separado antes de cambiar el servicio activo.
 
 - Gateway con `GET /v1/models` y `POST /v1/chat/completions` (stream y no stream), errores, usage, IDs, finish reasons y cierre `[DONE]` compatibles con clientes OpenAI. Compatibilidad incremental con el contrato anterior de `/chat`, tests de SDK y cliente OpenWebUI.

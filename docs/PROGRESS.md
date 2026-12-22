@@ -683,3 +683,12 @@ Al cerrar, Ollama, backend y Docker seguían activos; PIDs de Ollama y backend i
 Rama `feat/gateway-typescript` sobre `3706f2c`. Migración a TypeScript estricto, NodeNext y compilación en `dist/`. Arquitectura de routers, controladores, servicios, proveedores y errores documentada en AGENTS.md. Ansible compila cuando cambia la huella de fuentes o dependencias y systemd ejecuta el JavaScript compilado.
 
 Validación aislada con Node 26.15.1: `npm run typecheck` y `npm test` (29/29). Ambos perfiles Ansible superan `--syntax-check`. Pendientes convergencia en VM, smoke test real y despliegue autorizado.
+
+## 2026-12-22 (UTC) · Fase 5.2
+
+Rama `feat/openai-chat-api` sobre `99124b7` (migración 5.1). API compatible de texto con inventario, historial multivuelta, opciones de sampling, límites de generación, SSE, respuestas completas, errores y usage nativo. Cola y admisión únicas para ambas APIs. Ver [openai-api.md](openai-api.md).
+
+- Node 26.15.1, SDK JavaScript 7.80.0 y SDK Python 3.75.0. `npm run typecheck`; `OPENAI_TEST_PYTHON=/tmp/ai-lab-openai-sdk/bin/python npm test`: 39/39, incluidos SDK, autenticación, concurrencia, cancelación y errores. Proveedor simulado para las pruebas automatizadas.
+- Smoke real aislado en puerto loopback efímero, con `gemma4:e2b` (digest abreviado 7fbdbf8f5e45), contexto 4096, temperatura 0, 32 tokens máximos, keep_alive=0. Inventario anterior sin modelos residentes, 7,4 GiB RAM general, 4,0 GiB disponible, 24 GiB VRAM total, 204247040 bytes usados. Una petición a /v1/chat/completions devolvió HTTP 200, finish_reason=length, prompt_tokens=22, completion_tokens=32, total_tokens=54. Ollama descargó el modelo tras terminar; Ollama, backend y Docker seguían activos. RAM disponible posterior 4,7 GiB; swap pasó de 542 MiB a 1,4 GiB. Por ello no se ejecutó otra inferencia en esta sesión. No es un benchmark de rendimiento.
+- npm audit --omit=dev informó tres vulnerabilidades preexistentes en dependencias transitivas (body-parser, proxy-addr y qs). Pendiente revisar actualización de dependencias antes de desplegar.
+- Pendientes revisión de rama, PR, convergencia de Ansible en VM y despliegue autorizado. No se modificaron los servicios activos.

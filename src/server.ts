@@ -4,8 +4,9 @@ import { createServer as createHttpServer, type Server as HttpServer } from 'nod
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, type BackendConfig } from './config/backend.js';
-import type { AppOptions } from './services/chat.js';
+import { createChatService, type AppOptions } from './services/chat.js';
 import { createChatRouter } from './routers/chat.js';
+import { createOpenaiRouter } from './routers/openai.js';
 import { healthRouter } from './routers/health.js';
 
 /**
@@ -18,7 +19,9 @@ const createApp = (config = loadConfig(), options: AppOptions = {}): Express => 
   const app = express();
   app.disable('x-powered-by');
   app.use(healthRouter);
-  app.use(createChatRouter(config, options));
+  const service = createChatService(config, options);
+  app.use(createChatRouter(config, service));
+  app.use('/v1', createOpenaiRouter(config, service));
 
   app.use(handleError);
 

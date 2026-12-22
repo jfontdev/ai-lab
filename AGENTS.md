@@ -31,6 +31,8 @@
 
 ## Arquitectura y convenciones del gateway
 
+- La API pública incluye `/v1/models`, `/v1/models/:id` y `/v1/chat/completions`. Consultar [docs/openai-api.md](docs/openai-api.md). Ambos endpoints de generación comparten un único servicio de inferencia y cola de admisión por aplicación.
+
 Mantener el código fuente TypeScript en `src/` y el JavaScript generado por el compilador en `dist/`. Usar `strict: true` y `module: NodeNext`.
 
 | Directorio o archivo | Responsabilidad |

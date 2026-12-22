@@ -1,5 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import type { BackendConfig } from '../config/backend.js';
+import type { ChatCompletionInput } from '../domain/openaiChat.js';
+import { isRecord } from '../domain/record.js';
 import type { ChatInput } from '../domain/chat.js';
 import { HttpError } from '../errors/httpError.js';
 import { readNdjson, admitModel, checkedFetch } from '../providers/ollama.js';
@@ -12,7 +14,7 @@ export interface AppOptions {
 }
 
 interface ChatOutput {
-  onStart: () => void;
+  onStart: (model: string) => void | Promise<void>;
   onText: (text: string) => Promise<void>;
 }
 
@@ -21,7 +23,7 @@ const createChatService = (config: BackendConfig, { getAvailableMemory, getAvail
   const queue = new ChatQueue(config.queueLimit);
 
   /** Runs admitted inference and reports output through transport-independent callbacks. */
-  const generate = async (chat: ChatInput, signal: AbortSignal, enqueuedAt: number, { onStart, onText }: ChatOutput): Promise<InferenceMetrics> => {
+  const generate = async (chat: ChatInput | ChatCompletionInput, signal: AbortSignal, enqueuedAt: number, { onStart, onText }: ChatOutput): Promise<InferenceMetrics> => {
     signal.throwIfAborted();
     const queueSeconds = (performance.now() - enqueuedAt) / 1000;
 
@@ -29,13 +31,16 @@ const createChatService = (config: BackendConfig, { getAvailableMemory, getAvail
     const started = performance.now();
     const admissionSeconds = (started - enqueuedAt) / 1000 - queueSeconds;
 
-    const upstream = await checkedFetch(config, '/api/generate', signal, {
+    const conversational = 'messages' in chat;
+    const upstream = await checkedFetch(config, conversational ? '/api/chat' : '/api/generate', signal, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model, prompt: chat.prompt, stream: true, keep_alive: config.keepAlive,
-        options: { num_ctx: config.context },
-        ...(chat.think === undefined ? {} : { think: chat.think }),
+        model, stream: true, keep_alive: config.keepAlive,
+        ...(conversational ? { messages: chat.messages.map(message => ({ ...message, role: message.role === 'developer' ? 'system' : message.role })), options: { num_ctx: config.context, ...chat.options } } : {
+          prompt: chat.prompt, options: { num_ctx: config.context },
+          ...(chat.think === undefined ? {} : { think: chat.think }),
+        }),
       }),
     });
 
@@ -43,7 +48,7 @@ const createChatService = (config: BackendConfig, { getAvailableMemory, getAvail
     if (!upstream.body) throw new HttpError(502, 'Ollama response has no body');
     signal.throwIfAborted();
 
-    onStart();
+    await onStart(model);
 
     let first: number | null = null;
     let visible: number | null = null;
@@ -53,8 +58,10 @@ const createChatService = (config: BackendConfig, { getAvailableMemory, getAvail
       signal.throwIfAborted();
       if (record.error) throw new HttpError(502, 'Ollama reported a stream error');
 
-      const text = record.response ?? '';
-      const thinking = record.thinking ?? '';
+      const message = conversational ? record.message : record;
+      if (!isRecord(message)) throw new HttpError(502, 'Invalid Ollama stream message');
+      const text = (conversational ? message.content : message.response) ?? '';
+      const thinking = message.thinking ?? '';
       if (typeof text !== 'string' || typeof thinking !== 'string' || typeof record.done !== 'boolean') {
         throw new HttpError(502, 'Invalid Ollama stream fields');
       }

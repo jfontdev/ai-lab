@@ -1,14 +1,11 @@
 import type { BackendConfig } from '../config/backend.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { freemem } from 'node:os';
+import { isRecord } from '../domain/record.js';
 import { HttpError } from '../errors/httpError.js';
 
 // Bound the decoded NDJSON record buffer even if the upstream never sends a newline.
 const MAX_RECORD_LENGTH = 2 * 1024 * 1024;
-
-/** Validates the JSON object boundary before reading its fields. */
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /**
  * Parses one complete NDJSON line; empty lines are skipped.
@@ -188,6 +185,7 @@ const checkedFetch = async (config: BackendConfig, path: string, signal: AbortSi
 interface OllamaModel {
   /** Model tag. */
   name: string;
+  modified_at?: unknown;
   /** Content digest. */
   digest?: unknown;
   /** Size reported by Ollama in bytes. */
@@ -278,4 +276,4 @@ const admitModel = async (config: BackendConfig, requested: string, signal: Abor
   return model.name;
 }
 
-export { readNdjson, modelName, admitModel, checkedFetch };
+export { readNdjson, modelName, admitModel, checkedFetch, listModels };
