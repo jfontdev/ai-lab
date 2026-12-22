@@ -2,7 +2,7 @@ import { isRecord } from './record.js';
 
 export const profiles = ['fast', 'balanced', 'quality', 'auto'] as const;
 export type RoutingProfile = typeof profiles[number];
-export type Capability = 'text' | 'vision' | 'tools' | 'reasoning' | 'embeddings' | 'audio';
+export type Capability = 'text' | 'vision' | 'tools' | 'reasoning' | 'embeddings' | 'audio' | 'structured';
 
 export interface ModelEntry {
   id: string;
@@ -13,6 +13,7 @@ export interface ModelEntry {
   digest: string;
   quantization: string;
   capabilities: Capability[];
+  structuredRequiresThinking?: boolean;
   validatedContext: number;
   weightBytes: number;
   peakVramBytes: number;
@@ -35,7 +36,7 @@ export interface ModelCatalog {
   profiles: Record<RoutingProfile, string[]>;
 }
 
-const capabilities: readonly string[] = ['text', 'vision', 'tools', 'reasoning', 'embeddings', 'audio'];
+const capabilities: readonly string[] = ['text', 'vision', 'tools', 'reasoning', 'embeddings', 'audio', 'structured'];
 
 const positiveInteger = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -102,6 +103,16 @@ const isEntry = (value: unknown): value is ModelEntry => {
     !value.capabilities.length ||
     !value.capabilities.every(capability => typeof capability === 'string' && capabilities.includes(capability))
   ) {
+    return false;
+  }
+
+  if (value.structuredRequiresThinking !== undefined && typeof value.structuredRequiresThinking !== 'boolean') {
+    return false;
+  }
+
+  // A compatibility rule that enables thinking requires both declared capabilities.
+  if (value.structuredRequiresThinking === true
+      && (!value.capabilities.includes('structured') || !value.capabilities.includes('reasoning'))) {
     return false;
   }
 

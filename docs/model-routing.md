@@ -23,7 +23,7 @@ Valores de Ollama 0.20.5 y ROCm, contexto 4096. Mediana de tres repeticiones cal
 | gemma4:e4b | 12,871 | 0,534 | 4,556 | 9,648 | 2,965 | 1/5 |
 | gemma4:26b | 13,594 | 1,251 | 8,143 | 18,148 | 3,030 | 2/5 |
 
-Las puntuaciones corresponden al pequeño corpus de evaluación de la campaña, con las limitaciones de salida y condiciones registradas allí. Los perfiles iniciales son una política configurable acordada, su calidad relativa sigue pendiente de evaluaciones más amplias. Las capacidades de visión, herramientas y audio son propiedades del artefacto inventariado. La API actual admite texto; las capacidades avanzadas se habilitarán en la fase correspondiente.
+Las puntuaciones corresponden al pequeño corpus de evaluación de la campaña, con las limitaciones de salida y condiciones registradas allí. Los perfiles iniciales son una política configurable acordada, su calidad relativa sigue pendiente de evaluaciones más amplias. Las capacidades de visión, herramientas y audio son propiedades del artefacto inventariado. La fase 5.5 habilita visión, herramientas, JSON estructurado y razonamiento en los modelos compatibles registrados en Ollama. Consultar [gateway-capabilities.md](gateway-capabilities.md).
 
 ## Admisión
 
@@ -32,7 +32,7 @@ Todos los endpoints de generación comparten la misma cola. Dentro de la reserva
 - Capacidades solicitadas y contexto configurado frente a la capacidad validada.
 - Identidad del artefacto (digest, tamaño, cuantización), versión del runtime, estado de compatibilidad y allowlist.
 - Residencia real y presupuesto de RAM/VRAM; para una carga fría registrada se conserva la reserva global de RAM más la caída observada de RAM disponible durante la campaña y se exige VRAM libre suficiente para el mayor valor entre pesos y pico observado, más la reserva global. Son estimaciones conservadoras del host compartido, no asignaciones privadas del modelo.
-- El presupuesto contextual estima tokens con bytes UTF-8, más 32 por mensaje y 64 para plantilla, y reserva los tokens de salida solicitados o 256 por defecto. Esta aproximación conservadora puede rechazar peticiones que aceptarían los tokenizadores específicos. El límite validado de 4096 corresponde a la campaña local y no a la capacidad teórica del artefacto.
+- El presupuesto contextual estima tokens con bytes UTF-8 del mensaje serializado, incluye herramientas y esquema, reserva 1024 tokens por imagen, más 32 por mensaje y 64 para plantilla, y reserva los tokens de salida solicitados o 256 por defecto. Esta aproximación conservadora puede rechazar peticiones que aceptarían los tokenizadores específicos. El límite validado de 4096 corresponde a la campaña local y no a la capacidad teórica del artefacto.
 
 Solo los rechazos de admisión anteriores al envío de inferencia permiten probar el siguiente candidato autorizado. Después del despacho, cualquier error se devuelve al cliente. Las decisiones y alternativas se emiten como JSON sin contenido de conversación. La respuesta OpenAI identifica el modelo realmente ejecutado.
 

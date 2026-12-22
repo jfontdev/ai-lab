@@ -2,6 +2,8 @@ import { performance } from 'node:perf_hooks';
 import type { BackendConfig } from '../config/backend.js';
 import type { ChatCompletionInput } from '../domain/openaiChat.js';
 import type { ChatInput } from '../domain/chat.js';
+import type { NativeToolCall } from '../domain/tools.js';
+import { MAX_STRUCTURED_OUTPUT_BYTES, validateStructuredOutput } from '../domain/structuredOutput.js';
 import { HttpError } from '../errors/httpError.js';
 import { metrics, type InferenceMetrics } from '../observability/metrics.js';
 import { createInferenceCoordinator } from './inferenceCoordinator.js';
@@ -15,6 +17,8 @@ export interface AppOptions {
 interface ChatOutput {
   onStart: (model: string) => void | Promise<void>;
   onText: (text: string) => Promise<void>;
+  onThinking?: (text: string) => Promise<void>;
+  onToolCall?: (call: NativeToolCall) => Promise<void>;
 }
 
 /** Creates an inference service with a shared, bounded admission queue. */
@@ -31,7 +35,7 @@ const createChatService = (
     chat: ChatInput | ChatCompletionInput,
     signal: AbortSignal,
     enqueuedAt: number,
-    { onStart, onText }: ChatOutput,
+    { onStart, onText, onThinking, onToolCall }: ChatOutput,
   ): Promise<InferenceMetrics> => {
     signal.throwIfAborted();
 
@@ -47,6 +51,13 @@ const createChatService = (
     let first: number | null = null;
     let visible: number | null = null;
     let terminal: Record<string, unknown> | null = null;
+    const completion = 'messages' in chat ? chat : undefined;
+
+    // Constrained output is held until the complete visible JSON passes validation.
+    const structured = completion?.responseFormat;
+    let structuredText = '';
+    let structuredBytes = 0;
+    let toolCount = 0;
 
     try {
       for await (const event of provider.generate(model, chat, signal)) {
@@ -56,8 +67,13 @@ const createChatService = (
           await onStart(model);
         } else if (event.type === 'delta') {
           // The first generated fragment can belong to a hidden thinking channel.
-          if ((event.text || event.thinking) && first === null) {
+          if ((event.text || event.thinking || event.toolCalls?.length) && first === null) {
             first = (performance.now() - started) / 1000;
+          }
+
+          // Keep the reasoning channel separate from the visible answer.
+          if (event.thinking && onThinking) {
+            await onThinking(event.thinking);
           }
 
           if (event.text) {
@@ -65,17 +81,46 @@ const createChatService = (
               visible = (performance.now() - started) / 1000;
             }
 
-            // Await delivery so a slow client also slows the provider stream.
-            await onText(event.text);
+            if (structured) {
+              structuredBytes += Buffer.byteLength(event.text);
+
+              if (structuredBytes > MAX_STRUCTURED_OUTPUT_BYTES) {
+                throw new HttpError(502, 'Structured response exceeds the output budget');
+              }
+
+              structuredText += event.text;
+            } else {
+              // Await delivery so a slow client also slows the provider stream.
+              await onText(event.text);
+            }
+          }
+
+          // Validate function names and arguments before returning calls for client execution.
+          for (const call of event.toolCalls ?? []) {
+            const definition = completion?.tools.find(tool => tool.function.name === call.name);
+
+            if (!definition || completion?.toolChoice === 'none' || !onToolCall || ++toolCount > 16
+                || Buffer.byteLength(JSON.stringify(call.arguments)) > MAX_STRUCTURED_OUTPUT_BYTES
+                || !definition.validate(call.arguments)) {
+              throw new HttpError(502, 'Model returned an invalid or unauthorized tool call');
+            }
+
+            await onToolCall(call);
           }
         } else {
-          terminal = event.native;
+          terminal = toolCount ? { ...event.native, done_reason: 'tool_calls' } : event.native;
           break;
         }
       }
 
       if (!terminal) {
         throw new HttpError(502, 'Inference stream ended before completion');
+      }
+
+      if (structured) {
+        // A successful stream never exposes unvalidated structured content.
+        validateStructuredOutput(structured, structuredText);
+        await onText(structuredText);
       }
     } finally {
       if (provider.id === 'llama.cpp') {

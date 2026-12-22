@@ -351,6 +351,7 @@ const admitModel = async (
   getAvailableVram = availableVram,
   inventory: ModelInventory = {},
   entry?: ModelEntry,
+  additionalMemory = { ram: 0, vram: 0 },
 ): Promise<string> => {
   const canonical = modelName(requested);
 
@@ -378,16 +379,19 @@ const admitModel = async (
 
   // Cold loads need the observed RAM working-set allowance in addition to the system reserve.
   const requiredRam = config.minAvailableRamBytes
-    + (residents.length === 0 ? entry?.estimatedRamBytes ?? 0 : 0);
+    + (residents.length === 0 ? entry?.estimatedRamBytes ?? 0 : 0)
+    + additionalMemory.ram;
 
   if (await getAvailableMemory() < requiredRam) {
     throw new HttpError(503, 'Insufficient available system RAM');
   }
 
   // The same resident model already occupies VRAM; estimate headroom on cold loads.
-  if (residents.length === 0) {
+  if (residents.length === 0 || additionalMemory.vram > 0) {
     const freeVram = await getAvailableVram();
-    const requiredVram = Math.max(model.size, entry?.peakVramBytes ?? 0) + config.vramReserveBytes;
+    // A resident model already occupies weight buffers, but vision still needs additional workspace.
+    const weights = residents.length === 0 ? Math.max(model.size, entry?.peakVramBytes ?? 0) : 0;
+    const requiredVram = weights + config.vramReserveBytes + additionalMemory.vram;
 
     // A validated model requires readable GPU counters before a cold load.
     if ((freeVram === null && entry) || (freeVram !== null && requiredVram > freeVram)) {

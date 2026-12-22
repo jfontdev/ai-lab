@@ -15,8 +15,10 @@ export const defaultCatalog: ModelCatalog = {
         "vision",
         "audio",
         "tools",
-        "reasoning"
+        "reasoning",
+        "structured"
       ],
+      "structuredRequiresThinking": true,
       "validatedContext": 4096,
       "weightBytes": 7162405886,
       "peakVramBytes": 7762956288,
@@ -45,8 +47,10 @@ export const defaultCatalog: ModelCatalog = {
         "vision",
         "audio",
         "tools",
-        "reasoning"
+        "reasoning",
+        "structured"
       ],
+      "structuredRequiresThinking": true,
       "validatedContext": 4096,
       "weightBytes": 9608350718,
       "peakVramBytes": 10359693312,
@@ -74,8 +78,10 @@ export const defaultCatalog: ModelCatalog = {
         "text",
         "vision",
         "tools",
-        "reasoning"
+        "reasoning",
+        "structured"
       ],
+      "structuredRequiresThinking": true,
       "validatedContext": 4096,
       "weightBytes": 17987581215,
       "peakVramBytes": 19486322688,

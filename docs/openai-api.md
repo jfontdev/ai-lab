@@ -1,6 +1,6 @@
 # Gateway · API compatible con OpenAI
 
-La fase 5.2 incorpora una API de conversación de texto sobre Ollama. El gateway conserva el historial recibido durante la petición y usa `/api/chat` con los mensajes completos. La API anterior `POST /chat` continúa usando `/api/generate`. Ambas comparten la cola, la admisión de modelos y el control de recursos.
+La fase 5.2 incorpora una API de conversación sobre Ollama, ampliada posteriormente con llama.cpp y capacidades avanzadas. El gateway conserva el historial recibido durante la petición y usa `/api/chat` con los mensajes completos. La API anterior `POST /chat` continúa usando `/api/generate`. Ambas comparten la cola, la admisión de modelos y el control de recursos.
 
 ## Endpoints
 
@@ -16,7 +16,7 @@ Los alias fast, balanced, quality y auto se pueden usar como ID de modelo. Consu
 
 ## Contrato de conversación
 
-Campos admitidos: `model`, `messages`, `stream`, `stream_options.include_usage`, `temperature`, `top_p`, `stop`, `seed`, `max_completion_tokens` y `max_tokens`. Se acepta `n=1` y `store=false`. Los mensajes admiten contenido de texto en los roles system, user y assistant. El rol developer se traduce a system para Ollama. Los campos y capacidades incompatibles devuelven un error 400 explícito.
+Campos admitidos: `model`, `messages`, `stream`, `stream_options.include_usage`, `temperature`, `top_p`, `stop`, `seed`, `max_completion_tokens` y `max_tokens`. Se acepta `n=1` y `store=false`. Los mensajes admiten contenido de texto en los roles system, user y assistant. El rol developer se traduce a system para Ollama. La fase 5.5 añade partes de imagen local, llamadas a herramientas y resultados históricos, response_format y think. Consultar [gateway-capabilities.md](gateway-capabilities.md). Los campos incompatibles devuelven 400 y las capacidades incompatibles con un modelo devuelven 422.
 
 La respuesta incluye ID, modelo resuelto, fecha Unix, choices, finish_reason y contadores de uso cuando Ollama los comunica. El límite de salida se traduce a num_predict y puede incluir tokens de pensamiento. Las respuestas en streaming incluyen el rol inicial, fragmentos de contenido, razón de finalización, uso opcional y `[DONE]`. Si faltan los contadores nativos, usage es null.
 

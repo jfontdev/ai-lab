@@ -1,3 +1,4 @@
+import type { NativeToolCall } from './tools.js';
 import type { ChatInput } from './chat.js';
 import type { ChatCompletionInput } from './openaiChat.js';
 
@@ -15,7 +16,7 @@ export interface ProviderModel {
 
 export type InferenceEvent =
   | { type: 'start' }
-  | { type: 'delta'; text: string; thinking: string }
+  | { type: 'delta'; text: string; thinking: string; toolCalls?: NativeToolCall[] }
   | { type: 'done'; native: Record<string, unknown> };
 
 export interface ResourceUsage {

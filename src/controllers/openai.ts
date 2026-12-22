@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type { RequestHandler } from 'express';
 import type { BackendConfig } from '../config/backend.js';
+import type { ToolCall } from '../domain/tools.js';
 import { parseCompletion } from '../domain/openaiChat.js';
 import { HttpError } from '../errors/httpError.js';
 import { handleOpenaiError } from '../errors/openaiError.js';
@@ -57,6 +58,8 @@ const createCompletionController = (
 
     // Complete responses accumulate visible text; streams deliver it immediately.
     let content = '';
+    let reasoning = '';
+    const toolCalls: ToolCall[] = [];
 
     // Hold the queue slot until all response chunks have been written.
     release = await service.acquire(signal);
@@ -97,10 +100,50 @@ const createCompletionController = (
           content += text;
         }
       },
+      onThinking: async text => {
+        // Only explicit thinking requests expose the separate reasoning extension.
+        if (chat.think !== true) {
+          return;
+        }
+
+        if (chat.stream) {
+          await chunk([{
+            index: 0,
+            delta: { reasoning_content: text },
+            finish_reason: null,
+          }]);
+        } else {
+          reasoning += text;
+        }
+      },
+      onToolCall: async native => {
+        // Generate a stable public call ID and serialize native argument objects as OpenAI expects.
+        const call: ToolCall = {
+          id: `call_${randomUUID()}`,
+          type: 'function',
+          function: {
+            name: native.name,
+            arguments: JSON.stringify(native.arguments),
+          },
+        };
+
+        const index = toolCalls.length;
+        toolCalls.push(call);
+
+        if (chat.stream) {
+          await chunk([{
+            index: 0,
+            delta: { tool_calls: [{ index, ...call }] },
+            finish_reason: null,
+          }]);
+        }
+      },
     });
 
     // Convert the provider's final reason and native token counters into OpenAI usage.
-    const finish_reason = result.done_reason === 'length' ? 'length' : 'stop';
+    const finish_reason = result.done_reason === 'tool_calls'
+      ? 'tool_calls'
+      : result.done_reason === 'length' ? 'length' : 'stop';
     const prompt_tokens = result.prompt_eval_count;
     const completion_tokens = result.eval_count;
     const usage = prompt_tokens === null || completion_tokens === null
@@ -129,7 +172,12 @@ const createCompletionController = (
         model,
         choices: [{
           index: 0,
-          message: { role: 'assistant', content },
+          message: {
+            role: 'assistant',
+            content: toolCalls.length && !content ? null : content,
+            ...(reasoning ? { reasoning_content: reasoning } : {}),
+            ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+          },
           finish_reason,
         }],
         usage,

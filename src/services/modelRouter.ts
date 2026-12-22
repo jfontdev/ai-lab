@@ -2,6 +2,7 @@ import type { BackendConfig } from '../config/backend.js';
 import type { ChatInput } from '../domain/chat.js';
 import type { ChatCompletionInput } from '../domain/openaiChat.js';
 import { isProfile, type ModelEntry, type RoutingProfile } from '../domain/modelCatalog.js';
+import { requestedCapabilities, estimateInput, capabilityMemory } from '../domain/capabilities.js';
 import { HttpError } from '../errors/httpError.js';
 import {
   admitModel,
@@ -37,9 +38,19 @@ const checkCapabilities = (config: BackendConfig, entry: ModelEntry, chat?: Infe
     throw new HttpError(422, 'Model does not support text inference in this gateway');
   }
 
-  // Thinking must be supported when explicitly enabled by the caller.
-  if (chat && 'think' in chat && chat.think === true && !entry.capabilities.includes('reasoning')) {
-    throw new HttpError(422, 'Model does not support reasoning');
+  // Check both the registered model and the currently supported provider contract.
+  if (chat) {
+    for (const capability of requestedCapabilities(chat)) {
+      if (!entry.capabilities.includes(capability) || (provider === 'llama.cpp' && capability !== 'text')) {
+        throw new HttpError(422, `Model does not support ${capability}`);
+      }
+    }
+  }
+
+  // The pinned Ollama/Gemma combination ignores structured format constraints with thinking disabled.
+  if (chat && 'messages' in chat && chat.responseFormat && chat.think === false
+      && entry.structuredRequiresThinking) {
+    throw new HttpError(422, 'Structured JSON requires thinking enabled for this validated runtime');
   }
 
   if (config.context > entry.validatedContext) {
@@ -53,9 +64,7 @@ const checkCapabilities = (config: BackendConfig, entry: ModelEntry, chat?: Infe
 
   // UTF-8 bytes conservatively estimate input tokens without a model-specific tokenizer.
   // Reserve extra template tokens and the requested output budget (or an initial 256 tokens).
-  const input = 'messages' in chat
-    ? chat.messages.reduce((total, message) => total + Buffer.byteLength(message.content) + 32, 0)
-    : Buffer.byteLength(chat.prompt);
+  const input = estimateInput(chat);
   const output = 'messages' in chat ? chat.options.num_predict ?? 256 : 256;
 
   if (input + output + 64 > config.context) {
@@ -131,6 +140,9 @@ const routeModel = async (
     if (entry) {
       checkCapabilities(config, entry, chat);
       checkRuntime(entry, await runtimeVersion(config, signal));
+    } else if ('messages' in chat && requestedCapabilities(chat).length > 1) {
+      // Unregistered models retain the text-only compatibility policy.
+      throw new HttpError(422, 'Advanced capabilities require a validated catalogue model');
     }
 
     // Unregistered explicit tags retain the original local admission policy.
@@ -142,6 +154,7 @@ const routeModel = async (
       getAvailableVram,
       {},
       entry,
+      capabilityMemory(chat),
     );
 
     console.info(JSON.stringify({
@@ -191,6 +204,7 @@ const routeModel = async (
         getAvailableVram,
         { models, residents },
         entry,
+        capabilityMemory(chat),
       );
 
       console.info(JSON.stringify({

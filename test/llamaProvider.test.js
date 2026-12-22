@@ -213,6 +213,20 @@ describe('llama.cpp provider and coordination', () => {
     assert.equal(result.load_duration_s, 0.005);
   });
 
+  it('Given a text-only derived model, when an advanced capability is requested, then no managed process starts', async t => {
+    const { entry, state, complete } = await fixture(t);
+
+    for (const options of [
+      { think: true },
+      { response_format: { type: 'json_object' } },
+      { tools: [{ type: 'function', function: { name: 'get_color', parameters: { type: 'object' } } }] },
+    ]) {
+      assert.equal((await complete(entry.id, options)).status, 422);
+    }
+
+    assert.equal(state.starts, 0);
+  });
+
   it('Given an Ollama resident model, when llama.cpp is selected, then dispatch is refused without starting a runner', async t => {
     const { entry, state, complete } = await fixture(t);
     state.residents = [{ name: 'other:latest' }];

@@ -2,16 +2,21 @@ import type { BackendConfig } from '../config/backend.js';
 import { HttpError } from '../errors/httpError.js';
 import { isRecord } from './record.js';
 
-export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant' | 'developer';
-  content: string;
-}
+import { parseMessages, type ChatMessage } from './openaiMessages.js';
+import { parseTools, type ToolDefinition } from './tools.js';
+import { parseResponseFormat, type StructuredOutput } from './structuredOutput.js';
+
+export type { ChatMessage } from './openaiMessages.js';
 
 export interface ChatCompletionInput {
   model: string;
   messages: ChatMessage[];
   stream: boolean;
   includeUsage: boolean;
+  tools: ToolDefinition[];
+  toolChoice: 'auto' | 'none';
+  responseFormat?: StructuredOutput;
+  think?: boolean;
   options: {
     temperature?: number;
     top_p?: number;
@@ -24,9 +29,10 @@ export interface ChatCompletionInput {
 const supported = new Set([
   'model', 'messages', 'stream', 'stream_options', 'temperature', 'top_p',
   'stop', 'seed', 'max_tokens', 'max_completion_tokens', 'n', 'store',
+  'tools', 'tool_choice', 'parallel_tool_calls', 'response_format', 'think', 'reasoning_effort',
 ]);
 
-/** Validate the text-only Chat Completions contract before admission. */
+/** Validate the Chat Completions contract before admission. */
 const parseCompletion = (body: unknown, config: BackendConfig): ChatCompletionInput => {
   // Reject unsupported fields explicitly so clients can detect incompatible features.
   if (!isRecord(body)) {
@@ -48,29 +54,48 @@ const parseCompletion = (body: unknown, config: BackendConfig): ChatCompletionIn
     throw new HttpError(400, 'messages must be a non-empty array');
   }
 
-  const messages: ChatMessage[] = body.messages.map((message: unknown) => {
-    // Limit this contract to text and supported conversation roles.
-    if (!isRecord(message) || Object.keys(message).some(key => key !== 'role' && key !== 'content')) {
-      throw new HttpError(400, 'Unsupported message fields');
-    }
+  const messages = parseMessages(body.messages);
+  const tools = parseTools(body.tools);
+  const responseFormat = parseResponseFormat(body.response_format);
 
-    const { role, content } = message;
+  // The text budget includes history, tool schemas and response constraints, but not encoded image bytes.
+  const textBytes = Buffer.byteLength(JSON.stringify(messages.map(({ images, ...message }) => message)))
+    + (tools.length ? Buffer.byteLength(JSON.stringify(tools.map(tool => tool.function))) : 0)
+    + (responseFormat ? Buffer.byteLength(JSON.stringify(responseFormat.format)) : 0);
 
-    if (role !== 'system' && role !== 'user' && role !== 'assistant' && role !== 'developer') {
-      throw new HttpError(400, 'Unsupported message role');
-    }
-
-    if (typeof content !== 'string') {
-      throw new HttpError(400, 'Only string message content is supported');
-    }
-
-    return { role, content };
-  });
-
-  // Include role and message framing in the UTF-8 request budget.
-  if (Buffer.byteLength(JSON.stringify(messages)) > config.promptBytes) {
+  if (textBytes > config.promptBytes) {
     throw new HttpError(413, 'Messages are too large');
   }
+
+  // Ollama supports automatic selection and disabling tools by omitting them.
+  const toolChoice = body.tool_choice === undefined ? 'auto' : body.tool_choice;
+
+  if (toolChoice !== 'auto' && toolChoice !== 'none') {
+    throw new HttpError(400, 'Only automatic or disabled tool selection is supported');
+  }
+
+  if (body.parallel_tool_calls !== undefined && body.parallel_tool_calls !== true) {
+    throw new HttpError(400, 'Disabling parallel tool calls is not supported');
+  }
+
+  if (responseFormat && tools.length && toolChoice !== 'none') {
+    throw new HttpError(400, 'Structured JSON and active tool calling cannot be combined');
+  }
+
+  // The currently validated Gemma models expose boolean thinking controls.
+  if (body.think !== undefined && typeof body.think !== 'boolean') {
+    throw new HttpError(400, 'think must be a boolean');
+  }
+
+  if (body.reasoning_effort !== undefined && body.reasoning_effort !== 'none') {
+    throw new HttpError(400, 'Named reasoning effort levels are not supported');
+  }
+
+  if (body.reasoning_effort === 'none' && body.think === true) {
+    throw new HttpError(400, 'Conflicting reasoning settings');
+  }
+
+  const think = body.reasoning_effort === 'none' ? false : body.think;
 
   // This gateway generates one completion and keeps history on the client.
   if (body.stream !== undefined && typeof body.stream !== 'boolean') {
@@ -169,6 +194,10 @@ const parseCompletion = (body: unknown, config: BackendConfig): ChatCompletionIn
     messages,
     stream: body.stream === true,
     includeUsage,
+    tools,
+    toolChoice,
+    responseFormat,
+    think,
     options,
   };
 };

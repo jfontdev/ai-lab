@@ -3,6 +3,7 @@ import type { BackendConfig } from '../config/backend.js';
 import { createCompletionController, createModelsController } from '../controllers/openai.js';
 import { authorizeChat } from '../http/auth.js';
 import { errorEnvelope, openaiMiddleware } from '../errors/openaiError.js';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_COUNT } from '../domain/vision.js';
 import type { ChatService } from '../services/chat.js';
 
 /** Register the authenticated OpenAI-compatible endpoints. */
@@ -19,9 +20,12 @@ const createOpenaiRouter = (config: BackendConfig, service: ChatService) => {
   router.get('/models/:id', models);
 
   // Bound JSON parsing before entering the shared inference service.
+  const encodedImageBudget = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 * MAX_IMAGE_COUNT;
+  const textBudget = Math.max(128 * 1024, config.promptBytes * 6 + 4096);
+
   router.post(
     '/chat/completions',
-    express.json({ limit: Math.max(128 * 1024, config.promptBytes * 6 + 4096) }),
+    express.json({ limit: textBudget + encodedImageBudget }),
     createCompletionController(config, service),
   );
 

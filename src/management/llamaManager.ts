@@ -4,6 +4,7 @@ import { stat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, tokenDigest } from '../config/backend.js';
 import { loadLlamaManagerConfig, type LlamaManagerConfig, type ManagedModel } from '../config/llamaManager.js';
+import { requestedCapabilities } from '../domain/capabilities.js';
 import { parseCompletion } from '../domain/openaiChat.js';
 import { isRecord } from '../domain/record.js';
 import { HttpError } from '../errors/httpError.js';
@@ -106,6 +107,12 @@ const createLlamaManagerApp = (config: LlamaManagerConfig, startOverride?: Start
       }
 
       const chat = parseCompletion(req.body, backend);
+
+      // Derived llama.cpp artifacts have only been validated for text inference.
+      if (requestedCapabilities(chat).length > 1) {
+        throw new HttpError(422, 'Managed model supports text only');
+      }
+
       const model = config.models.find(entry => entry.name === chat.model);
 
       if (!model) {

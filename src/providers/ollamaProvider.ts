@@ -1,8 +1,9 @@
 import type { BackendConfig } from '../config/backend.js';
 import type { InferenceProvider, InferenceEvent } from '../domain/inferenceProvider.js';
+import { parseNativeCalls } from '../domain/tools.js';
 import { isRecord } from '../domain/record.js';
 import { HttpError } from '../errors/httpError.js';
-import { checkedFetch, listModels, readNdjson } from './ollama.js';
+import { checkedFetch, listModels, readNdjson, modelName } from './ollama.js';
 
 /** Adapt the native Ollama APIs to the common inference event contract. */
 const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
@@ -18,6 +19,14 @@ const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
     const conversational = 'messages' in chat;
     const endpoint = conversational ? '/api/chat' : '/api/generate';
 
+    // Some pinned runtimes need thinking enabled for native JSON constraints.
+    // The client-facing channel remains hidden unless the caller explicitly requests it.
+    const entry = config.catalog.models.find(candidate => candidate.provider === 'ollama'
+      && modelName(candidate.tag) === modelName(model));
+    const think = conversational && chat.responseFormat && entry?.structuredRequiresThinking && chat.think === undefined
+      ? true
+      : chat.think;
+
     // When cross-runtime management is enabled, release Ollama after every generation.
     // This avoids evicting models that may belong to a direct administration session.
     const payload = {
@@ -26,10 +35,36 @@ const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
       keep_alive: config.llamaManager ? '0' : config.keepAlive,
       ...(conversational
         ? {
+            // Map the public conversation to Ollama's native vision and function-call shapes.
             messages: chat.messages.map(message => ({
-              ...message,
               role: message.role === 'developer' ? 'system' : message.role,
+              content: message.content,
+              ...(message.images ? { images: message.images } : {}),
+              ...(message.reasoning_content === undefined ? {} : { thinking: message.reasoning_content }),
+              ...(message.tool_name ? { tool_name: message.tool_name } : {}),
+              ...(message.tool_calls ? {
+                tool_calls: message.tool_calls.map((call, index) => ({
+                  type: 'function',
+                  function: {
+                    index,
+                    name: call.function.name,
+                    arguments: JSON.parse(call.function.arguments),
+                  },
+                })),
+              } : {}),
             })),
+            ...(chat.tools.length && chat.toolChoice !== 'none' ? {
+              tools: chat.tools.map(tool => ({
+                type: 'function',
+                function: {
+                  name: tool.function.name,
+                  description: tool.function.description,
+                  parameters: tool.function.parameters,
+                },
+              })),
+            } : {}),
+            ...(chat.responseFormat ? { format: chat.responseFormat.format } : {}),
+            ...(think === undefined ? {} : { think }),
             options: {
               num_ctx: config.context,
               ...chat.options,
@@ -38,7 +73,7 @@ const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
         : {
             prompt: chat.prompt,
             options: { num_ctx: config.context },
-            ...(chat.think === undefined ? {} : { think: chat.think }),
+            ...(think === undefined ? {} : { think }),
           }),
     };
 
@@ -78,8 +113,11 @@ const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
         throw new HttpError(502, 'Invalid Ollama stream fields');
       }
 
-      if (text || thinking) {
-        yield { type: 'delta', text, thinking };
+      // Ollama sends complete function calls as native objects in stream records.
+      const toolCalls = parseNativeCalls(message.tool_calls);
+
+      if (text || thinking || toolCalls.length) {
+        yield { type: 'delta', text, thinking, toolCalls };
       }
 
       if (record.done) {
