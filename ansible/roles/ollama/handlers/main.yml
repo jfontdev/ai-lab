@@ -1,13 +1,9 @@
 ---
-# Restart Ollama service when unit or install changes require it.
+- name: Reload Ollama systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
 - name: Restart Ollama
-  systemd:
+  ansible.builtin.systemd:
     name: ollama
     state: restarted
-  become: yes
-
-# Reload systemd manager configuration after unit file updates.
-- name: Reload systemd
-  systemd:
-    daemon_reload: yes
-  become: yes

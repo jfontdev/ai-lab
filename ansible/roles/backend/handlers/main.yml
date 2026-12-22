@@ -1,13 +1,10 @@
 ---
-# Restart backend service when code or dependencies change.
+# Reload the unit before restarting the service.
+- name: Reload backend systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
 - name: Restart ai-backend
-  systemd:
+  ansible.builtin.systemd:
     name: ai-backend
     state: restarted
-  become: yes
-
-# Reload systemd manager config after unit updates.
-- name: Reload systemd
-  systemd:
-    daemon_reload: yes
-  become: yes

@@ -75,7 +75,7 @@ Override variables:
 
 ```bash
 ansible-playbook -i inventory.ini playbook.yml \
-  -e "openwebui_secret_key=replace-me" \
+  -e @protected-vars.yml \
   -e "ollama_model=gemma4:e4b" \
   -e "app_repo_version=main" \
   -e "backend_manage_repo=true" \
@@ -113,3 +113,13 @@ See `CHANGELOG.md`.
 - Collections are fixed in `requirements.yml`. Update them deliberately and validate both inventory profiles.
 
 Review storage, network and restart behavior in the remaining hardening steps before applying. Verify convergence in a disposable host before production.
+
+## Service reconciliation and dependency installation
+
+- Existing Qdrant uses a bind mount at `qdrant_storage_dir` and publishes HTTP port `qdrant_port` (6333). Existing OpenWebUI uses the named volume `openwebui_volume` (`open-webui`) and host networking with `openwebui_ollama_base_url` set to loopback. The roles inspect image identity, data mounts, networking and the relevant endpoint settings before starting stopped containers. A mismatch fails for review instead of recreating a container. Existing container environment and credentials are preserved. Fresh OpenWebUI requires a secret of at least 32 characters supplied through a protected variable file (for example via Ansible Vault). Existing containers are not rotated by this role.
+- Ollama uses the `zz-ai-lab.conf` systemd drop-in. Defaults are one loaded model, one concurrent inference, context 4096, five-minute default residency and ROCm (`ollama_vulkan: false`). The backend can override residency per request. Flash attention and KV cache type remain optional overrides. The existing base service and other drop-ins are preserved; review precedence before applying. The `ollama_gpu_groups` list grants the service account access to render/video devices.
+- `ollama_pull_models` defaults to false. When enabled, matching installed model tags are skipped, conflicting digests cause failure, missing models are pulled sequentially, and the final inventory is checked. Existing custom models are preserved.
+- `ollama_warmup_enabled` controls boot enablement and disabling an active warmup. The helper does one bounded generation only if the configured model exists and the residency check is empty. It fails on HTTP, application and incomplete-generation errors. The API residency check is a snapshot, so schedule boot warmup before external clients submit requests.
+- The backend runs `npm ci` when its Node version, package manifest or lockfile fingerprint changes, or the dependency stamp/Express package is missing. Code and rendered unit fingerprints trigger a restart only when needed. The healthy deployment stamp is written after `/health` confirms success. systemd reload handlers precede restart handlers.
+
+The full playbook has not yet been converged against production. The isolated backend dependency tasks pass two successive executions (first `changed=2`, second `changed=0`); the final convergence and recovery exercise belongs to the deployment preparation.

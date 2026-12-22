@@ -30,56 +30,124 @@
     state: started
   become: yes
 
-# Small wait to avoid race conditions before container tasks.
-- name: Wait for Docker to be ready
-  wait_for:
-    delay: 3
-    timeout: 10
+# Inspect existing containers without dumping their environment or secrets.
+- name: Inspect Qdrant container
+  community.docker.docker_container_info:
+    name: qdrant
+  register: qdrant_existing
+  no_log: true
 
-# Create persistent storage directory for Qdrant vectors.
-- name: Create qdrant storage directory
-  file:
-    path: "{{ app_dir }}/qdrant_storage"
+- name: Inspect OpenWebUI container
+  community.docker.docker_container_info:
+    name: open-webui
+  register: openwebui_existing
+  no_log: true
+
+- name: Inspect pinned Qdrant image
+  community.docker.docker_image_info:
+    name: "{{ qdrant_image }}"
+  register: qdrant_pinned_image
+
+- name: Inspect pinned OpenWebUI image
+  community.docker.docker_image_info:
+    name: "{{ openwebui_image }}"
+  register: openwebui_pinned_image
+
+# Refuse to reconcile an existing container by replacing its storage or image.
+- name: Verify existing Qdrant configuration
+  ansible.builtin.assert:
+    that:
+      - qdrant_existing.container.Image in (qdrant_pinned_image.images | map(attribute='Id') | list)
+      - qdrant_existing.container.HostConfig.NetworkMode in ['bridge', 'default']
+      - >-
+        qdrant_existing.container.HostConfig.PortBindings == {'6333/tcp': [{'HostIp': '', 'HostPort': qdrant_port | string}]}
+      - qdrant_existing.container.HostConfig.RestartPolicy.Name == 'unless-stopped'
+      - qdrant_existing.container.Mounts | selectattr('Destination', 'equalto', '/qdrant/storage') | selectattr('Type', 'equalto', 'bind') | selectattr('Source', 'equalto', qdrant_storage_dir) | list | length == 1
+    fail_msg: Existing Qdrant container differs from the reference configuration. Review storage, image and ports before reconciliation.
+  when: qdrant_existing.exists
+
+- name: Verify existing OpenWebUI configuration
+  ansible.builtin.assert:
+    that:
+      - openwebui_existing.container.Image in (openwebui_pinned_image.images | map(attribute='Id') | list)
+      - openwebui_existing.container.HostConfig.NetworkMode == 'host'
+      - openwebui_existing.container.HostConfig.RestartPolicy.Name == 'unless-stopped'
+      - openwebui_existing.container.Mounts | selectattr('Destination', 'equalto', '/app/backend/data') | selectattr('Type', 'equalto', 'volume') | selectattr('Name', 'equalto', openwebui_volume) | list | length == 1
+      - "('OLLAMA_BASE_URL=' ~ openwebui_ollama_base_url) in openwebui_existing.container.Config.Env"
+      - "('PORT=' ~ (openwebui_port | string)) in openwebui_existing.container.Config.Env"
+    fail_msg: Existing OpenWebUI container differs from the reference configuration. Review storage, image, network and endpoint before reconciliation.
+  when: openwebui_existing.exists
+
+- name: Require an explicit secret for new OpenWebUI installations
+  ansible.builtin.assert:
+    that:
+      - openwebui_secret_key | length >= 32
+    fail_msg: Supply an OpenWebUI secret of at least 32 characters through a protected variable.
+  when: not openwebui_existing.exists
+  no_log: true
+
+- name: Create Qdrant storage directory for a new container
+  ansible.builtin.file:
+    path: "{{ qdrant_storage_dir }}"
     state: directory
     owner: "{{ app_user }}"
     group: "{{ app_user }}"
     mode: '0755'
+  when: not qdrant_existing.exists
 
-# Create persistent storage directory for OpenWebUI data.
-- name: Create OpenWebUI data directory
-  file:
-    path: "{{ openwebui_data_dir }}"
-    state: directory
-    owner: "{{ app_user }}"
-    group: "{{ app_user }}"
-    mode: '0755'
+- name: Ensure OpenWebUI named volume exists for a new container
+  community.docker.docker_volume:
+    name: "{{ openwebui_volume }}"
+    state: present
+  when: not openwebui_existing.exists
 
-# Start or reconcile Qdrant container state.
-- name: Start Qdrant container
+- name: Create Qdrant container when absent
   community.docker.docker_container:
     name: qdrant
     image: "{{ qdrant_image }}"
     ports:
-      - "6333:6333"
-      - "6334:6334"
+      - "{{ qdrant_port }}:6333"
     volumes:
-      - "{{ app_dir }}/qdrant_storage:/qdrant/storage"
+      - "{{ qdrant_storage_dir }}:/qdrant/storage"
     restart_policy: unless-stopped
     state: started
+  when: not qdrant_existing.exists
 
-# Start or reconcile OpenWebUI container state.
-- name: Start OpenWebUI container
+- name: Create OpenWebUI container when absent
   community.docker.docker_container:
     name: open-webui
     image: "{{ openwebui_image }}"
-    ports:
-      - "8080:8080"
+    network_mode: host
     volumes:
-      - "{{ openwebui_data_dir }}:/app/backend/data"
-    etc_hosts:
-      host.docker.internal: host-gateway
+      - "{{ openwebui_volume }}:/app/backend/data"
     env:
       OLLAMA_BASE_URL: "{{ openwebui_ollama_base_url }}"
+      PORT: "{{ openwebui_port | string }}"
       WEBUI_SECRET_KEY: "{{ openwebui_secret_key }}"
     restart_policy: unless-stopped
     state: started
+  when: not openwebui_existing.exists
+  no_log: true
+
+# Start stopped containers directly; do not reconcile their unspecified settings.
+- name: Start existing stopped containers
+  ansible.builtin.command: "docker start {{ item.name }}"
+  loop:
+    - name: qdrant
+      start: "{{ qdrant_existing.exists and not qdrant_existing.container.State.Running }}"
+    - name: open-webui
+      start: "{{ openwebui_existing.exists and not openwebui_existing.container.State.Running }}"
+  when: item.start | bool and not ansible_check_mode
+
+- name: Verify Docker service HTTP endpoints
+  ansible.builtin.uri:
+    url: "{{ item }}"
+    status_code: 200
+  register: docker_health
+  retries: 30
+  delay: 2
+  until: docker_health.status | default(0) == 200
+  loop:
+    - "http://127.0.0.1:{{ qdrant_port }}/readyz"
+    - "http://127.0.0.1:{{ openwebui_port }}/health"
+  when: not ansible_check_mode

@@ -7,11 +7,13 @@
 
 - name: Check existing Ollama version
   ansible.builtin.command: /usr/local/bin/ollama --version
+  environment:
+    OLLAMA_HOST: http://127.0.0.1:1
   register: ollama_current_version
   changed_when: false
   failed_when: >-
     ollama_current_version.rc != 0 or
-    (ollama_current_version.stdout is not search('(?m)^ollama version is ' ~ (ollama_version | regex_escape) ~ '$'))
+    ((ollama_current_version.stdout ~ '\n' ~ ollama_current_version.stderr) is not search('(?m)^(Warning: client version is |ollama version is )' ~ (ollama_version | regex_escape) ~ '$'))
   when: ollama_binary.stat.exists and not ansible_check_mode
 
 # Fresh installations use the official AMD64 base and ROCm archives.
@@ -56,88 +58,154 @@
         - ollama-linux-amd64.tar.zst
       notify: Restart Ollama
 
-# Ensure dedicated system user exists for Ollama service.
-- name: Ensure ollama user exists
-  user:
-    name: ollama
-    comment: "Ollama Service User"
-    shell: /bin/false
-    create_home: no
-    system: yes
-  become: yes
+# Detect pre-existing service account so its model storage is preserved.
+- name: Inspect Ollama service account
+  ansible.builtin.getent:
+    database: passwd
+    key: ollama
+    fail_key: false
 
-# Deploy managed Ollama systemd unit.
-- name: Copy ollama systemd service
-  copy:
+# Ensure the service account can access AMD render devices.
+- name: Ensure Ollama service user exists
+  ansible.builtin.user:
+    name: ollama
+    comment: Ollama Service User
+    shell: /bin/false
+    home: "{{ '/usr/share/ollama' if ansible_facts.getent_passwd.ollama is none else omit }}"
+    create_home: true
+    system: true
+    groups: "{{ ollama_gpu_groups }}"
+    append: true
+  notify: Restart Ollama
+
+# Preserve existing service units and manage runtime policy through a drop-in.
+- name: Install Ollama systemd service if absent
+  ansible.builtin.copy:
     src: ollama.service
     dest: /etc/systemd/system/ollama.service
     owner: root
     group: root
     mode: '0644'
-  become: yes
-  notify: Reload systemd
+    force: false
+  notify:
+    - Reload Ollama systemd
+    - Restart Ollama
 
-# Deploy managed model warmup systemd unit.
-- name: Copy ollama-warmup systemd service
-  copy:
-    src: ollama-warmup.service
+- name: Create Ollama systemd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/ollama.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Render Ollama runtime policy
+  ansible.builtin.template:
+    src: zz-ai-lab.conf.j2
+    dest: /etc/systemd/system/ollama.service.d/zz-ai-lab.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload Ollama systemd
+    - Restart Ollama
+
+- name: Create warmup helper directory
+  ansible.builtin.file:
+    path: /usr/local/lib/ai-lab
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install warmup helper
+  ansible.builtin.copy:
+    src: ollama-warmup.py
+    dest: /usr/local/lib/ai-lab/ollama-warmup.py
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Render Ollama warmup systemd unit
+  ansible.builtin.template:
+    src: ollama-warmup.service.j2
     dest: /etc/systemd/system/ollama-warmup.service
     owner: root
     group: root
     mode: '0644'
-  become: yes
-  notify: Reload systemd
+  notify: Reload Ollama systemd
 
-# Enable and start Ollama API service.
-- name: Enable and start Ollama service
-  systemd:
+- name: Apply Ollama service handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start Ollama API service
+  ansible.builtin.systemd:
     name: ollama
-    enabled: yes
+    enabled: true
     state: started
-    daemon_reload: yes
-  become: yes
 
-# Wait until Ollama listens on expected API port.
-- name: Wait for Ollama to be ready
-  wait_for:
-    port: 11434
-    delay: 5
-    timeout: 60
+- name: Verify Ollama API version
+  ansible.builtin.uri:
+    url: "{{ ollama_api_url }}/api/version"
+    status_code: 200
+  register: ollama_health
+  retries: 30
+  delay: 2
+  until: ollama_health.status | default(0) == 200 and ollama_health.json.version | default('') == ollama_version
+  when: not ansible_check_mode
 
-# Optional pull for fast model profile.
-- name: Pull gemma4:e2b model
-  command: ollama pull gemma4:e2b
+# Detect existing tags and refuse an implicit replacement of local weights.
+- name: Read Ollama model inventory
+  ansible.builtin.uri:
+    url: "{{ ollama_api_url }}/api/tags"
+    status_code: 200
+  register: ollama_inventory
+  when: not ansible_check_mode
+
+- name: Verify existing model digests before optional pulls
+  ansible.builtin.assert:
+    that:
+      - ollama_inventory.json.models | selectattr('name', 'equalto', item.key) | rejectattr('digest', 'equalto', item.value) | list | length == 0
+    fail_msg: "Local model {{ item.key }} differs from its pinned digest. Review it before changing weights."
+  loop: "{{ ollama_model_digests | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - not ansible_check_mode
+    - ollama_pull_models | bool
+
+- name: Pull missing reference models
+  ansible.builtin.command: "/usr/local/bin/ollama pull {{ item.key }}"
+  environment:
+    OLLAMA_HOST: "{{ ollama_api_url }}"
+  loop: "{{ ollama_model_digests | dict2items }}"
+  register: ollama_pull_result
   retries: 3
   delay: 30
-  register: pull_e2b
-  failed_when: false
-  changed_when: false
-  when: ollama_pull_models | default(false)
+  until: ollama_pull_result.rc == 0
+  when:
+    - not ansible_check_mode
+    - ollama_pull_models | bool
+    - item.key not in (ollama_inventory.json.models | map(attribute='name') | list)
 
-# Optional pull for primary workhorse model.
-- name: Pull gemma4:e4b model
-  command: ollama pull gemma4:e4b
-  retries: 3
-  delay: 30
-  register: pull_e4b
-  failed_when: false
-  changed_when: false
-  when: ollama_pull_models | default(false)
+- name: Read model inventory after optional pulls
+  ansible.builtin.uri:
+    url: "{{ ollama_api_url }}/api/tags"
+    status_code: 200
+  register: ollama_inventory_after
+  when: not ansible_check_mode and ollama_pull_models | bool
 
-# Optional pull for heavy reasoning model.
-- name: Pull gemma4:26b model
-  command: ollama pull gemma4:26b
-  retries: 3
-  delay: 30
-  register: pull_26b
-  failed_when: false
-  changed_when: false
-  when: ollama_pull_models | default(false)
+- name: Verify reference model digests after pulls
+  ansible.builtin.assert:
+    that:
+      - ollama_inventory_after.json.models | selectattr('name', 'equalto', item.key) | selectattr('digest', 'equalto', item.value) | list | length == 1
+    fail_msg: "Model {{ item.key }} is missing or has an unexpected digest."
+  loop: "{{ ollama_model_digests | dict2items }}"
+  when: not ansible_check_mode and ollama_pull_models | bool
 
-# Enable warmup service to reduce first-token latency after boot.
-- name: Enable ollama-warmup service
-  systemd:
+# Enable at boot only. Provisioning never starts inference for warmup.
+- name: Configure Ollama warmup enablement
+  ansible.builtin.systemd:
     name: ollama-warmup
-    enabled: yes
-  become: yes
-  when: ollama_warmup_enabled | default(true)
+    enabled: "{{ ollama_warmup_enabled | bool }}"
+    state: "{{ omit if ollama_warmup_enabled | bool else 'stopped' }}"

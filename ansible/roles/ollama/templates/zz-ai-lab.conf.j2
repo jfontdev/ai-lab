@@ -1,0 +1,13 @@
+[Service]
+Environment="OLLAMA_HOST={{ ollama_host }}"
+Environment="OLLAMA_NUM_PARALLEL={{ ollama_num_parallel }}"
+Environment="OLLAMA_MAX_LOADED_MODELS={{ ollama_max_loaded_models }}"
+Environment="OLLAMA_CONTEXT_LENGTH={{ ollama_context_length }}"
+Environment="OLLAMA_KEEP_ALIVE={{ ollama_keep_alive }}"
+Environment="OLLAMA_VULKAN={{ '1' if ollama_vulkan | bool else '0' }}"
+{% if ollama_flash_attention is not none %}
+Environment="OLLAMA_FLASH_ATTENTION={{ '1' if ollama_flash_attention | bool else '0' }}"
+{% endif %}
+{% if ollama_kv_cache_type is not none %}
+Environment="OLLAMA_KV_CACHE_TYPE={{ ollama_kv_cache_type }}"
+{% endif %}

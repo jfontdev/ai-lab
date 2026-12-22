@@ -31,7 +31,8 @@ Expect Node v26.15.1 (use the corresponding arm64 path on ARM64), that versioned
 ## 2) Core services status (target host)
 
 ```bash
-systemctl is-enabled docker ollama ollama-warmup ai-backend
+systemctl is-enabled docker ollama ai-backend
+systemctl is-enabled ollama-warmup  # Expect enabled or disabled according to configuration
 systemctl is-active docker ollama ai-backend
 systemctl status ollama --no-pager
 systemctl status ai-backend --no-pager
@@ -56,15 +57,15 @@ Expected running containers:
 ```bash
 curl -fsS http://localhost:11434/api/tags
 curl -fsS http://localhost:3000/health
-curl -fsS http://localhost:6333/collections
-curl -I http://localhost:8080
+curl -fsS http://localhost:6333/readyz
+curl -fsS http://localhost:8080/health
 ```
 
 Expected:
 - Ollama tags endpoint responds with JSON.
 - Backend health responds with `{"status":"ok"}`.
-- Qdrant collections endpoint responds with JSON.
-- OpenWebUI returns HTTP 200/302.
+- Qdrant readiness endpoint responds with HTTP 200.
+- OpenWebUI health returns HTTP 200.
 
 ## 5) Repository checkout checks (target host)
 
@@ -142,3 +143,7 @@ journalctl -u ai-backend -n 100 --no-pager
 docker logs --tail 100 open-webui
 docker logs --tail 100 qdrant
 ```
+
+## 6) Repeat convergence in a disposable host
+
+Repeat the same playbook and inventory without changing input variables. Check that the backend dependency tasks skip, no restart handlers run, the container IDs and persistence mounts match, and all four HTTP health checks pass. Record the recap and investigate any `changed` tasks before deployment. Review `systemctl show ollama -p DropInPaths` for the managed drop-in and any competing overrides. Do not dump the full container environment or systemd environment into logs.

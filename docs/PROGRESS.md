@@ -1,5 +1,14 @@
 # AI Lab · Registro de progreso
 
+## 2026-12-22 (UTC) · Fase 4.2: reconciliación e idempotencia
+
+**Rama:** `feat/ansible-hardening`, continuación de 4.1 (`89ed2bc`). La referencia remota `main` seguía en `f052d84` al empezar. Inventario real: OpenWebUI en red host con volumen nombrado `open-webui`, URL Ollama loopback y puerto 8080. Qdrant en bridge con bind `/home/jordi/ai-stack/qdrant_storage` y puerto 6333. Ollama tenía el drop-in `override.conf`, escucha amplia, usuario en grupos video/render y los tres digests Gemma de referencia. Los roles comprueban estos recursos antes de iniciar contenedores existentes y se detienen si difieren, sin cambiar sus mounts ni credenciales.
+
+- Ollama: drop-in parametrizado para un modelo y una inferencia, contexto 4096, residencia 5m, ROCm; flash attention y KV opcionales. Se preserva la unidad base existente. Inventario/digests antes y después de pulls opcionales; los modelos instalados coincidentes se omiten y los errores se propagan. Warmup configurable con HTTP real, salida de un token y omisión si ya hay modelo residente o falta el modelo objetivo. Los handlers recargan systemd antes de reiniciar.
+- Backend: huellas de Node, manifest y lockfile para `npm ci`, huella de código y unidad renderizada para reinicio; estado saludable registrado después del HTTP 200. Docker/Qdrant/OpenWebUI/Ollama/backend usan comprobaciones HTTP específicas. La rotación de credenciales y los límites de red quedan para 4.3.
+- Validación: sintaxis local/remota con ansible-core 2.16.3; playbook temporal de lectura `/tmp/ai-lab-4.2-readonly.yml` (solo inspecciones de contenedores/imágenes, versión, inventario y assertions) pasó con `ok=11 changed=0`; los tres digests Gemma coinciden. En `/tmp/ai-lab-4.2-backend-convergence.yml`, copia desechable del backend, Node 26.15.1 y `npm_config_offline=true`, dos ejecuciones de las tareas de huellas/dependencias: primera `changed=2`, segunda `changed=0`, handler simulado solo en la primera. Helper de warmup probado contra HTTP simulado: éxito, residente, ausente, HTTP 503, error de aplicación y terminal incompleto, seis casos correctos.
+- Servicios activos conservados (Ollama PID 42738, backend PID 42726, IDs Docker iguales), Ollama sin modelos residentes al cierre. No se aplicaron unidades, configuración ni roles al host. Pendiente completar 4.3 y convergencia integral/despliegue autorizado en 4.4.
+
 ## 2026-12-22 (UTC) · Fase 4.1: versiones y runtime
 
 **Rama:** `feat/ansible-hardening` desde `main` (`f052d84`). Node.js v26.15.1 LTS descargado desde nodejs.org y verificado por SHA-256, extraído en `/tmp/ai-lab-node26-test`. Con esa ruta al inicio de PATH, `npm ci --offline --omit=dev --no-audit --no-fund` y `npm test` pasan (23/23); arranque directo en puerto 13001 con `/health` HTTP 200 y cierre del proceso temporal. El servicio existente usa `/usr/bin/node` v20.20.2 y conserva el PID 42726 durante la revisión.

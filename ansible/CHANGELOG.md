@@ -6,6 +6,10 @@ The format follows Keep a Changelog style and uses Semantic Versioning.
 
 ## [Unreleased]
 
+- Preserve existing container data mounts and settings through explicit configuration checks.
+- Add Ollama runtime policy, inventory-aware model pulls and bounded boot warmup.
+- Use dependency and deployment fingerprints for backend installation and service restart handlers, with HTTP health checks.
+
 - Provision Node.js 26 from a versioned official archive with pinned SHA-256 and explicitly select it for npm and the backend service.
 - Pin reference Docker packages, image digests, Ansible collections and Ollama release archives.
 
