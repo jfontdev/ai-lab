@@ -1,0 +1,247 @@
+[
+  {
+    "model": "gemma4:e2b",
+    "case_id": "logic-es",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 26.504342294745957,
+      "min": 26.504342294745957,
+      "max": 26.504342294745957,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 256.6478313258253,
+      "min": 256.6478313258253,
+      "max": 256.6478313258253,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.23086501300008422,
+      "min": 0.23086501300008422,
+      "max": 0.23086501300008422,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 0.34435455600009846,
+      "min": 0.34435455600009846,
+      "max": 0.34435455600009846,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.729949951171875,
+      "min": 1.729949951171875,
+      "max": 1.729949951171875,
+      "stdev": null
+    },
+    "quality_score": {
+      "n": 1,
+      "median": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": null
+    }
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "json-extraction-en",
+    "phase": "quality",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 26.227723851574034,
+      "min": 26.227723851574034,
+      "max": 26.227723851574034,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 483.5457589387539,
+      "min": 483.5457589387539,
+      "max": 483.5457589387539,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.11351716499984832,
+      "min": 0.11351716499984832,
+      "max": 0.11351716499984832,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 1.3337946499998452,
+      "min": 1.3337946499998452,
+      "max": 1.3337946499998452,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.7302207946777344,
+      "min": 1.7302207946777344,
+      "max": 1.7302207946777344,
+      "stdev": null
+    },
+    "quality_score": {
+      "n": 1,
+      "median": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": null
+    }
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "code-trace",
+    "phase": "quality",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 49.23682914820286,
+      "min": 49.23682914820286,
+      "max": 49.23682914820286,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 575.6531607470333,
+      "min": 575.6531607470333,
+      "max": 575.6531607470333,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.1256758209999589,
+      "min": 0.1256758209999589,
+      "max": 0.1256758209999589,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 0.16644253999993452,
+      "min": 0.16644253999993452,
+      "max": 0.16644253999993452,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.7307167053222656,
+      "min": 1.7307167053222656,
+      "max": 1.7307167053222656,
+      "stdev": null
+    },
+    "quality_score": {
+      "n": 1,
+      "median": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": null
+    }
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "rag-grounded",
+    "phase": "quality",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 26.9192288538241,
+      "min": 26.9192288538241,
+      "max": 26.9192288538241,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 916.7385677308024,
+      "min": 916.7385677308024,
+      "max": 916.7385677308024,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.13425073100006557,
+      "min": 0.13425073100006557,
+      "max": 0.13425073100006557,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 1.248887552000042,
+      "min": 1.248887552000042,
+      "max": 1.248887552000042,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.7307205200195312,
+      "min": 1.7307205200195312,
+      "max": 1.7307205200195312,
+      "stdev": null
+    },
+    "quality_score": {
+      "n": 1,
+      "median": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": null
+    }
+  },
+  {
+    "model": "gemma4:e2b",
+    "case_id": "rag-unanswerable",
+    "phase": "quality",
+    "attempts": 1,
+    "successful": 1,
+    "generation_tps": {
+      "n": 1,
+      "median": 32.1316110789795,
+      "min": 32.1316110789795,
+      "max": 32.1316110789795,
+      "stdev": null
+    },
+    "prefill_tps": {
+      "n": 1,
+      "median": 727.6961141027507,
+      "min": 727.6961141027507,
+      "max": 727.6961141027507,
+      "stdev": null
+    },
+    "ttft_visible_s": {
+      "n": 1,
+      "median": 0.10049479799999972,
+      "min": 0.10049479799999972,
+      "max": 0.10049479799999972,
+      "stdev": null
+    },
+    "elapsed_s": {
+      "n": 1,
+      "median": 0.2563183590000335,
+      "min": 0.2563183590000335,
+      "max": 0.2563183590000335,
+      "stdev": null
+    },
+    "peak_vram_gib": {
+      "n": 1,
+      "median": 1.7307243347167969,
+      "min": 1.7307243347167969,
+      "max": 1.7307243347167969,
+      "stdev": null
+    },
+    "quality_score": {
+      "n": 1,
+      "median": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": null
+    }
+  }
+]

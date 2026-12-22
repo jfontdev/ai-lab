@@ -43,6 +43,8 @@ Antes de cada ejecución, consultar el estado de los servicios, memoria y `/api/
 
 **Avance 2026-12-21:** binarios aislados de llama.cpp build 13548 del mismo commit, Vulkan y ROCm activos en Radeon 890M y microbenchmarks Llama 3 y los tres Gemma text-only verificados. Comparación HTTP inicial de los tres runtimes y modelos mediante corpus literal, contexto 4096 y mediciones de TTFT. La diferencia de tokenización entre Ollama y llama.cpp está reproducida, con recuentos coincidentes en textos sintéticos simples y discrepantes en otros. Siguiente incremento, investigación del tokenizer, control explícito de cache, repeticiones y verificación de calidad/plantillas antes de elegir runtime. Ver [LLAMA_CPP.md](../benchmarks/LLAMA_CPP.md) y [PROGRESS.md](PROGRESS.md).
 
+**Avance 2026-12-22:** identificada la discrepancia de tokenizer Gemma 4 y verificada la corrección en una copia E2B mediante los 29 vectores de referencia de Ollama y la integridad de los 601 tensores. Añadidos el envío de IDs explícitos y el modo de calidad con plantilla de chat de una intervención. Completadas 15 peticiones HTTP de rendimiento con conteos iguales en los tres runtimes y 15 peticiones de chat con respuestas idénticas (1/5 de calidad estricta por runtime). Pendientes repeticiones y extender la validación a E4B/26B antes de elegir runtime.
+
 Ramas sugeridas `feat/llama-cpp-benchmarks` y `experiment/model-evaluation`. Evaluar cuatro combinaciones con el mismo GGUF cuando sea técnicamente posible.
 
 | Runtime | Backend | Estado inicial y prueba |

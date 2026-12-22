@@ -1,0 +1,721 @@
+{
+  "started_utc": "2026-12-22T08:13:45.043786+00:00",
+  "model": {
+    "name": "gemma4:e2b",
+    "digest": "7fbdbf8f5e45a75bb122155ed546e765b4d9c53a1285f62fd9f506baa1c5a47e",
+    "gguf_digest": "sha256:4e30e2665218745ef463f722c0bf86be0cab6ee676320f1cfadf91e989107448",
+    "size": 7162394016,
+    "path": "/usr/share/ollama/.ollama/models/blobs/sha256-4e30e2665218745ef463f722c0bf86be0cab6ee676320f1cfadf91e989107448",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "gemma4",
+      "families": [
+        "gemma4"
+      ],
+      "parameter_size": "5.1B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "reference_sha256": "3e5f87df0d4fe642a9f726e1d12225b8e99f1e298c2c44b5b98ee6962441988f",
+  "reference_file": "/home/jordi/ai-lab-experiments/sources/ollama-0.20.5/model/models/gemma4/tokenizer_reference_test.go",
+  "variant": {
+    "metadata_changes": [
+      "tokenizer.ggml.model"
+    ],
+    "merge_count": 514906,
+    "tensor_count": 0
+  },
+  "cases": [
+    {
+      "name": "basic word",
+      "prompt": "hello",
+      "expected_ids": [
+        23391
+      ],
+      "original_ids": [
+        29104
+      ],
+      "native_ids": [
+        23391
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "two words",
+      "prompt": "hello world",
+      "expected_ids": [
+        23391,
+        1902
+      ],
+      "original_ids": [
+        29104,
+        17292,
+        5271,
+        236753
+      ],
+      "native_ids": [
+        23391,
+        1902
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "punctuation",
+      "prompt": "Hello, World!",
+      "expected_ids": [
+        9259,
+        236764,
+        4109,
+        236888
+      ],
+      "original_ids": [
+        26352,
+        236764,
+        4109,
+        236888
+      ],
+      "native_ids": [
+        9259,
+        236764,
+        4109,
+        236888
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "leading space",
+      "prompt": " hello",
+      "expected_ids": [
+        29104
+      ],
+      "original_ids": [
+        236743,
+        29104
+      ],
+      "native_ids": [
+        29104
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "double leading space",
+      "prompt": "  hello",
+      "expected_ids": [
+        138,
+        23391
+      ],
+      "original_ids": [
+        138,
+        29104
+      ],
+      "native_ids": [
+        138,
+        23391
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "double space between words",
+      "prompt": "hello  world",
+      "expected_ids": [
+        23391,
+        138,
+        12392
+      ],
+      "original_ids": [
+        29104,
+        236743,
+        17292,
+        5271,
+        236753
+      ],
+      "native_ids": [
+        23391,
+        138,
+        12392
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "only spaces",
+      "prompt": "   ",
+      "expected_ids": [
+        139
+      ],
+      "original_ids": [
+        140
+      ],
+      "native_ids": [
+        139
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "repeated spaces",
+      "prompt": "      ",
+      "expected_ids": [
+        142
+      ],
+      "original_ids": [
+        143
+      ],
+      "native_ids": [
+        142
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "leading spaces phrase",
+      "prompt": " leading spaces",
+      "expected_ids": [
+        5830,
+        9952
+      ],
+      "original_ids": [
+        236743,
+        5830,
+        9952
+      ],
+      "native_ids": [
+        5830,
+        9952
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "multiple interior spaces",
+      "prompt": "multiple    spaces",
+      "expected_ids": [
+        43819,
+        140,
+        35220
+      ],
+      "original_ids": [
+        5065,
+        139,
+        9952
+      ],
+      "native_ids": [
+        43819,
+        140,
+        35220
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "polish diacritics",
+      "prompt": "ąęśćżźółń",
+      "expected_ids": [
+        237198,
+        237202,
+        14732,
+        237277,
+        238992,
+        24875,
+        238041
+      ],
+      "original_ids": [
+        236743,
+        237198,
+        237202,
+        14732,
+        237277,
+        238992,
+        24875,
+        238041
+      ],
+      "native_ids": [
+        237198,
+        237202,
+        14732,
+        237277,
+        238992,
+        24875,
+        238041
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "polish sentence",
+      "prompt": "Zażółć gęślą jaźń",
+      "expected_ids": [
+        236953,
+        40512,
+        24875,
+        237289,
+        549,
+        237202,
+        62081,
+        237198,
+        4828,
+        238992,
+        238041
+      ],
+      "original_ids": [
+        34116,
+        237277,
+        24875,
+        237289,
+        549,
+        237202,
+        237356,
+        121824,
+        4828,
+        238992,
+        238041
+      ],
+      "native_ids": [
+        236953,
+        40512,
+        24875,
+        237289,
+        549,
+        237202,
+        62081,
+        237198,
+        4828,
+        238992,
+        238041
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "french accents",
+      "prompt": "café résumé naïve",
+      "expected_ids": [
+        123125,
+        236859,
+        118515,
+        120362
+      ],
+      "original_ids": [
+        33443,
+        118515,
+        120362
+      ],
+      "native_ids": [
+        123125,
+        236859,
+        118515,
+        120362
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "french with apostrophe",
+      "prompt": "L'élève a mangé",
+      "expected_ids": [
+        236798,
+        236789,
+        161654,
+        496,
+        14695,
+        236859
+      ],
+      "original_ids": [
+        639,
+        236789,
+        161654,
+        496,
+        880,
+        190325
+      ],
+      "native_ids": [
+        236798,
+        236789,
+        161654,
+        496,
+        14695,
+        236859
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "german umlauts",
+      "prompt": "über Straße Größe",
+      "expected_ids": [
+        28223,
+        80176,
+        112880
+      ],
+      "original_ids": [
+        8046,
+        80176,
+        112880
+      ],
+      "native_ids": [
+        28223,
+        80176,
+        112880
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "codepoints in gpt2 byte range",
+      "prompt": "ąęćł",
+      "expected_ids": [
+        237198,
+        226110,
+        237114
+      ],
+      "original_ids": [
+        236743,
+        237198,
+        226110,
+        237114
+      ],
+      "native_ids": [
+        237198,
+        226110,
+        237114
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "latin extended A",
+      "prompt": "ĀāĂăĄą",
+      "expected_ids": [
+        241920,
+        237448,
+        241645,
+        237106,
+        243514,
+        237198
+      ],
+      "original_ids": [
+        156235,
+        237448,
+        241645,
+        237106,
+        243514,
+        237198
+      ],
+      "native_ids": [
+        241920,
+        237448,
+        241645,
+        237106,
+        243514,
+        237198
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "chinese",
+      "prompt": "你好世界",
+      "expected_ids": [
+        144626,
+        12811
+      ],
+      "original_ids": [
+        236743,
+        144626,
+        12811
+      ],
+      "native_ids": [
+        144626,
+        12811
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "japanese hiragana",
+      "prompt": "こんにちは",
+      "expected_ids": [
+        85141
+      ],
+      "original_ids": [
+        79433
+      ],
+      "native_ids": [
+        85141
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "mixed scripts",
+      "prompt": "hello ąęść world café 你好",
+      "expected_ids": [
+        23391,
+        236743,
+        237198,
+        237202,
+        14732,
+        1902,
+        33443,
+        43758,
+        237389
+      ],
+      "original_ids": [
+        29104,
+        236743,
+        237198,
+        237202,
+        14732,
+        17292,
+        5271,
+        236753,
+        33443,
+        236743,
+        144626
+      ],
+      "native_ids": [
+        23391,
+        236743,
+        237198,
+        237202,
+        14732,
+        1902,
+        33443,
+        43758,
+        237389
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "empty string",
+      "prompt": "",
+      "expected_ids": [],
+      "original_ids": [],
+      "native_ids": [],
+      "original_match": true,
+      "native_match": true
+    },
+    {
+      "name": "newlines",
+      "prompt": "\n\n",
+      "expected_ids": [
+        108
+      ],
+      "original_ids": [
+        236743,
+        108
+      ],
+      "native_ids": [
+        108
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "tabs",
+      "prompt": "\t\t",
+      "expected_ids": [
+        255969
+      ],
+      "original_ids": [
+        236743,
+        255969
+      ],
+      "native_ids": [
+        255969
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "python code",
+      "prompt": "def foo(x): return x + 1",
+      "expected_ids": [
+        2063,
+        46293,
+        236769,
+        236781,
+        1473,
+        994,
+        1123,
+        900,
+        236743,
+        236770
+      ],
+      "original_ids": [
+        1096,
+        46293,
+        236769,
+        236781,
+        1473,
+        637,
+        50347,
+        50073,
+        1123,
+        900,
+        236743,
+        236770
+      ],
+      "native_ids": [
+        2063,
+        46293,
+        236769,
+        236781,
+        1473,
+        994,
+        1123,
+        900,
+        236743,
+        236770
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "json",
+      "prompt": "{\"key\": \"value\"}",
+      "expected_ids": [
+        14937,
+        2478,
+        1083,
+        623,
+        2394,
+        25938
+      ],
+      "original_ids": [
+        3714,
+        2478,
+        1083,
+        623,
+        2394,
+        25938
+      ],
+      "native_ids": [
+        14937,
+        2478,
+        1083,
+        623,
+        2394,
+        25938
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "repeated char",
+      "prompt": "aaaaaa",
+      "expected_ids": [
+        50354,
+        9236
+      ],
+      "original_ids": [
+        196080,
+        72004
+      ],
+      "native_ids": [
+        50354,
+        9236
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "emoji",
+      "prompt": "hello 👋 world",
+      "expected_ids": [
+        23391,
+        155818,
+        1902
+      ],
+      "original_ids": [
+        29104,
+        155818,
+        17292,
+        5271,
+        236753
+      ],
+      "native_ids": [
+        23391,
+        155818,
+        1902
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "digits",
+      "prompt": "12345",
+      "expected_ids": [
+        236770,
+        236778,
+        236800,
+        236812,
+        236810
+      ],
+      "original_ids": [
+        236743,
+        236770,
+        236778,
+        236800,
+        236812,
+        236810
+      ],
+      "native_ids": [
+        236770,
+        236778,
+        236800,
+        236812,
+        236810
+      ],
+      "original_match": false,
+      "native_match": true
+    },
+    {
+      "name": "float",
+      "prompt": "3.14159",
+      "expected_ids": [
+        236800,
+        236761,
+        236770,
+        236812,
+        236770,
+        236810,
+        236819
+      ],
+      "original_ids": [
+        236743,
+        236800,
+        236761,
+        236770,
+        236812,
+        236770,
+        236810,
+        236819
+      ],
+      "native_ids": [
+        236800,
+        236761,
+        236770,
+        236812,
+        236770,
+        236810,
+        236819
+      ],
+      "original_match": false,
+      "native_match": true
+    }
+  ],
+  "finished_utc": "2026-12-22T08:14:24.428582+00:00",
+  "counts": {
+    "cases": 29,
+    "original_matches": 1,
+    "native_matches": 29
+  }
+}

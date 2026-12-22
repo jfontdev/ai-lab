@@ -109,3 +109,29 @@ export PYTHONPATH="$tools_dir/src/llama.cpp-$revision/gguf-py"
 Si se detuvo durante la verificación y se conserva la copia parcial completa, repetir con `--resume` tras comprobar el estado del equipo. Los informes anteriores se preservan. Únicamente se publica el GGUF definitivo cuando todas las comprobaciones pasan. Añadir `--derived-manifest /tmp/ai-lab-llama-runtime-18e1bd7/derived/e2b/verification.json` al comando de `llama_bench.py` para ensayar sus pesos verificados.
 
 El selector de `llama_bench.py` admite tags explícitos de modelos instalados (`modelo:tag` o `namespace/modelo:tag`) del registro Ollama local y exige un único GGUF válido. Este mecanismo y las métricas de los benchmarks son reutilizables para otros modelos compatibles. El extractor de tensores multimodales es específico de los tres Gemma auditados y otros formatos necesitan una revisión de compatibilidad individual. El watchdog utiliza también el máximo de temperatura anunciado por el sensor DIMM si está disponible. Conservar los intervalos de enfriamiento entre backends cuando la temperatura acumulada se acerque al umbral.
+
+## Tokenizer nativo de Gemma 4 y calidad de chat (2026-12-22)
+
+Los paquetes y artefactos grandes ahora se conservan en `~/ai-lab-experiments`, fuera del checkout del servicio y del directorio temporal que se perdió tras el reinicio. Usar `runtime=$HOME/ai-lab-experiments/runtimes/18e1bd7` para la preparación anterior y un worktree independiente en `~/ai-lab-experiments/worktree`.
+
+En Ollama v0.20.5, el [conversor Gemma 4](https://github.com/ollama/ollama/blob/v0.20.5/convert/convert_gemma4.go) escribe `tokenizer.ggml.model=llama` y `tokenizer.ggml.pre=gemma4`. Su [implementación del modelo](https://github.com/ollama/ollama/blob/v0.20.5/model/models/gemma4/model.go) usa BPE con normalizador SentencePiece. [llama.cpp 13548](https://github.com/ggml-org/llama.cpp/blob/18e1bd7e513971330432b4d0f5b217cf5237dbc1/src/llama-vocab.cpp) selecciona SPM para `llama` y BPE para `gemma4`. El cambio explícito de esa sola etiqueta en una copia de vocabulario reproduce los 29 vectores de referencia de Ollama. El cambio es específico del formato Gemma 4 auditado.
+
+Desde el worktree, con el entorno GGUF preparado según el apartado anterior y el runtime persistente, descargar el código de Ollama v0.20.5 para acceder a `model/models/gemma4/tokenizer_reference_test.go` (archivo fuente tar.gz SHA-256 `5bc50226f3cd3a29861fe1af6f007be27d2bdfa3ec002788189364b774fec291`). Después, ejecutar de uno en uno:
+
+```bash
+root=$HOME/ai-lab-experiments
+runtime=$root/runtimes/18e1bd7
+export PYTHONPATH="$root/sources/llama.cpp-18e1bd7e513971330432b4d0f5b217cf5237dbc1/gguf-py"
+"$root/gguf-venv/bin/python" benchmarks/tokenizer_audit.py \
+  --binary "$runtime/vulkan/llama-b13548/llama-tokenize" \
+  --reference "$root/sources/ollama-0.20.5/model/models/gemma4/tokenizer_reference_test.go" \
+  --model gemma4:e2b --output "$root/results/e2b-tokenizer-audit"
+"$root/gguf-venv/bin/python" benchmarks/derive_gemma_text.py \
+  --model gemma4:e2b --native-gemma-tokenizer --output "$root/derived/e2b-native-tokenizer"
+python3 benchmarks/llama_http.py \
+  --binary "$runtime/vulkan/llama-b13548/llama-server" --device Vulkan0 \
+  --model gemma4:e2b --derived-manifest "$root/derived/e2b-native-tokenizer/verification.json" \
+  --explicit-token-ids --output benchmarks/results/e2b-native-vulkan
+```
+
+La variante del extractor verifica todos los tensores de texto, la huella del original y exactamente un cambio en los metadatos. `--explicit-token-ids` solicita al tokenizer los IDs sin añadir automáticamente BOS y envía la secuencia numérica a `/completion`. Para evaluar calidad con una sola intervención de usuario, añadir `--gemma4-chat --quality-only` a llama-server y usar `python3 benchmarks/run.py --models gemma4:e2b --gemma4-chat --quality-only --context 4096 --limits 128` para Ollama. La plantilla de texto se contrastó con el [renderer v0.20.5](https://github.com/ollama/ollama/blob/v0.20.5/model/renderers/gemma4.go). Ambos ejecutores guardan la huella del prompt renderizado y aplican el mismo corpus y scorers. El modo chat implementa esta plantilla concreta para una intervención sin herramientas, imágenes ni pensamiento. Para otros modelos deberá verificarse la plantilla y tokenizer correspondientes. Las mediciones antiguas con etiqueta original se conservan como evidencia de la discrepancia.

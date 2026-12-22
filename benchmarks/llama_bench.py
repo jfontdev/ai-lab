@@ -63,7 +63,9 @@ def verified_artifact(model, manifest):
             raise BenchmarkError("Derived artifact is not a GGUF")
     return {**model, "original_gguf_path": model["path"], "original_gguf_size": model["size"],
             "path": str(path), "size": stat.st_size, "derived_sha256": artifact["sha256"],
-            "verification_manifest": str(manifest.resolve())}
+            "verification_manifest": str(manifest.resolve()),
+            "tokenizer_variant": report.get("tokenizer_variant", "original"),
+            "metadata_changes": report.get("metadata_changes", [])}
 
 
 def execute(args):

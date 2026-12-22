@@ -1,0 +1,15 @@
+[
+  {
+    "model": "gemma4:e2b",
+    "case_id": "logic-es",
+    "phase": "cold",
+    "attempts": 1,
+    "successful": 0,
+    "generation_tps": null,
+    "prefill_tps": null,
+    "ttft_visible_s": null,
+    "elapsed_s": null,
+    "peak_vram_gib": null,
+    "quality_score": null
+  }
+]

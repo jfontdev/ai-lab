@@ -266,6 +266,18 @@ def make_plan(corpus, targets, limits, repeats, quality):
                    "scorer": case["scorer"], "expected": case["expected"]}
 
 
+def gemma4_text_prompt(prompt):
+    """Single user turn, no tools, images or thinking, matching Ollama v0.20.5."""
+    return "<bos><|turn>user\n" + prompt.strip() + "<turn|>\n<|turn>model\n"
+
+
+def quality_only_plan(corpus, limit):
+    return [{"case_id": case["id"], "phase": "cold" if index == 0 else "quality",
+             "repetition": 1, "prompt": case["prompt"], "num_predict": limit,
+             "scorer": case["scorer"], "expected": case["expected"]}
+            for index, case in enumerate(corpus["quality"])]
+
+
 def tokenizer_probe_plan():
     # A single generated token keeps this a lightweight check of input token counts.
     prompts = [("one-word", "hello"), ("repeat-128", " ".join(["hello"] * 128)),
@@ -319,7 +331,9 @@ def parse_stream(response, started, record):
             raise BenchmarkError("NDJSON record is not an object")
         if item.get("error"):
             raise BenchmarkError(f"Ollama error: {item['error']}")
-        visible, hidden = item.get("response", ""), item.get("thinking", "")
+        message = item.get("message", {})
+        visible = item.get("response", message.get("content", ""))
+        hidden = item.get("thinking", message.get("thinking", ""))
         if not isinstance(visible, str) or not isinstance(hidden, str):
             raise BenchmarkError("Invalid response/thinking fields in NDJSON")
         if (visible or hidden) and record["ttft_first_s"] is None:
@@ -372,16 +386,23 @@ def run_request(client, host, model, case, args, request_id, last):
                            "temperature": 0, "seed": args.seed}}
     if "thinking" in model["capabilities"]:
         payload["think"] = False
-    if getattr(args, "raw", False):
-        # Match the native llama-server completion experiment, without a chat template.
-        payload["raw"] = True
+    chat = getattr(args, "gemma4_chat", False)
+    if getattr(args, "raw", False) or chat:
         payload["options"].update({"num_thread": 12, "num_batch": 512, "top_k": 64,
                                    "top_p": 0.95, "min_p": 0, "repeat_penalty": 1.0})
+    if chat:
+        payload.pop("prompt")
+        payload["messages"] = [{"role": "user", "content": case["prompt"]}]
+    elif getattr(args, "raw", False):
+        payload["raw"] = True
     record = {"request_id": request_id, "timestamp_utc": now(),
               "model": model["name"], "digest": model["digest"], "case": case,
               "prompt_sha256": sha256(case["prompt"]), "request": payload,
               "residents_before": before, "ttft_first_s": None, "ttft_visible_s": None,
               "terminal": None, "status": "failed"}
+    if chat:
+        record["rendered_prompt"] = gemma4_text_prompt(case["prompt"])
+        record["rendered_prompt_sha256"] = sha256(record["rendered_prompt"])
     samples = [{"elapsed_s": 0.0, **initial}]
     stopped = threading.Event()
     abort_reasons = []
@@ -430,7 +451,7 @@ def run_request(client, host, model, case, args, request_id, last):
         # The monitor shuts this socket down if a resource or wall-clock limit
         # is crossed, including when Ollama has yet to emit its first token.
         connection.sock.settimeout(args.timeout)
-        connection.request("POST", "/api/generate", json.dumps(payload).encode("utf-8"),
+        connection.request("POST", "/api/chat" if chat else "/api/generate", json.dumps(payload).encode("utf-8"),
                            {"Content-Type": "application/json"})
         with connection.getresponse() as response:
             record["headers_s"] = time.monotonic() - started
@@ -457,7 +478,7 @@ def run_request(client, host, model, case, args, request_id, last):
         record.update(metrics(record["terminal"]))
         if case["num_predict"] == 1:
             record["generation_tps"] = None  # one-token probe has no sustained decode interval
-    if case["phase"] == "quality" and record["status"] == "ok":
+    if "scorer" in case and record["status"] == "ok":
         record["quality_score"] = quality_score(case, record["output"])
     record["memory_and_thermal"] = aggregate(samples)
     try:
@@ -533,6 +554,8 @@ def parse_args(argv=None):
     parser.add_argument("--context", type=int, default=4096)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--skip-quality", action="store_true")
+    parser.add_argument("--gemma4-chat", action="store_true", help="Use native Ollama single-user Gemma 4 chat")
+    parser.add_argument("--quality-only", action="store_true", help="Run only the versioned quality cases")
     parser.add_argument("--raw", action="store_true", help="Use literal prompts and matched llama-server sampling settings")
     parser.add_argument("--tokenizer-probe", action="store_true", help="Check simple literal input token counts with one output token")
     parser.add_argument("--cold-warm-only", action="store_true", help="Only perform the first literal prompt and its identical warm repetition")
@@ -545,6 +568,10 @@ def parse_args(argv=None):
     parser.add_argument("--max-temp-c", type=float, default=90)
     parser.add_argument("--output", type=Path, default=HERE / "results" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
     args = parser.parse_args(argv)
+    if args.gemma4_chat and (args.raw or any(not name.startswith("gemma4:") for name in args.models)):
+        parser.error("Gemma 4 chat mode requires Gemma 4 models and no --raw")
+    if args.quality_only and (args.tokenizer_probe or args.cold_warm_only):
+        parser.error("Quality-only cannot be combined with a reduced performance plan")
     if args.tokenizer_probe and not args.raw:
         parser.error("The tokenizer probe requires --raw")
     if args.tokenizer_probe and args.cold_warm_only:
@@ -573,7 +600,9 @@ def campaign(args):
             raise BenchmarkError(f"Requested context exceeds the model's advertised maximum: {model['name']}")
     plan = (tokenizer_probe_plan() if args.tokenizer_probe else
             list(make_plan(corpus, args.targets, args.limits, args.repeats, not args.skip_quality)))
-    if args.cold_warm_only:
+    if args.quality_only:
+        plan = quality_only_plan(corpus, max(args.limits))
+    elif args.cold_warm_only:
         plan = plan[:2]
     args.output.mkdir(parents=True, exist_ok=False)
     metadata = {"schema_version": 1, "started_utc": now(), "runtime": "Ollama",

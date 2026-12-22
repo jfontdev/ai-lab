@@ -28,6 +28,7 @@ EXPECTED = {
     "gemma4:26b": (658, {"v": 355, "mm": 1}),
 }
 CHUNK_SIZE = 4 * 1024**2
+TOKENIZER_MODEL_KEY = "tokenizer.ggml.model"
 
 
 class CopyGuard:
@@ -147,7 +148,14 @@ def tensor_identity(tensor):
             "shape": [int(dim) for dim in tensor.shape], "bytes": int(tensor.n_bytes)}
 
 
-def write_text_gguf(reader, selected, source_path, path, guard):
+def write_text_gguf(reader, selected, source_path, path, guard, native_tokenizer=False):
+    if native_tokenizer:
+        model = reader.get_field(TOKENIZER_MODEL_KEY)
+        pre = reader.get_field("tokenizer.ggml.pre")
+        merges = reader.get_field("tokenizer.ggml.merges")
+        if (model is None or model.contents() != "llama" or pre is None or pre.contents() != "gemma4"
+                or merges is None or not merges.data):
+            raise BenchmarkError("Native Gemma tokenizer requires the audited BPE vocabulary and merge ranks")
     writer = gguf.GGUFWriter(path, arch="gemma4", endianess=reader.endianess)
     try:
         for name, field in reader.fields.items():
@@ -158,7 +166,8 @@ def write_text_gguf(reader, selected, source_path, path, guard):
                 continue
             value_type = field.types[0]
             sub_type = field.types[-1] if value_type == gguf.GGUFValueType.ARRAY else None
-            writer.add_key_value(name, field.contents(), value_type, sub_type=sub_type)
+            value = "gemma4" if native_tokenizer and name == TOKENIZER_MODEL_KEY else field.contents()
+            writer.add_key_value(name, value, value_type, sub_type=sub_type)
         for tensor in selected:
             writer.add_tensor_info(tensor.name, tensor.data.shape, tensor.data.dtype,
                                    tensor.data.nbytes, tensor.tensor_type)
@@ -191,18 +200,24 @@ def write_text_gguf(reader, selected, source_path, path, guard):
 def snapshot(reader, tensors):
     return {"endianess": reader.endianess, "alignment": reader.alignment,
             "fields": field_hashes(reader),
+            "tokenizer_model": (reader.get_field(TOKENIZER_MODEL_KEY).contents()
+                                if reader.get_field(TOKENIZER_MODEL_KEY) else None),
             "tensors": [{**tensor_identity(t), "offset": int(t.data_offset)} for t in tensors]}
 
 
-def verify_text_gguf(source_path, expected, path, guard):
+def verify_text_gguf(source_path, expected, path, guard, native_tokenizer=False):
     output = gguf.GGUFReader(path, "r")
     actual = snapshot(output, output.tensors)
     del output
     gc.collect()
     if actual["endianess"] != expected["endianess"] or actual["alignment"] != expected["alignment"]:
         raise BenchmarkError("GGUF alignment or endianness changed")
-    if actual["fields"] != expected["fields"]:
-        raise BenchmarkError("GGUF metadata bytes changed during copy")
+    changed = sorted(key for key in expected["fields"].keys() | actual["fields"].keys()
+                     if expected["fields"].get(key) != actual["fields"].get(key))
+    allowed = [TOKENIZER_MODEL_KEY] if native_tokenizer else []
+    if changed != allowed or (native_tokenizer and (expected["tokenizer_model"] != "llama"
+                                                     or actual["tokenizer_model"] != "gemma4")):
+        raise BenchmarkError(f"Unexpected GGUF metadata changes: {changed}")
     source_tensors, copied_tensors = expected["tensors"], actual["tensors"]
     identity = lambda value: {key: item for key, item in value.items() if key != "offset"}
     if [identity(t) for t in source_tensors] != [identity(t) for t in copied_tensors]:
@@ -231,10 +246,14 @@ def derive(args):
         raise BenchmarkError("Derived artifacts must be outside the Ollama model store")
     partial = output / "text.gguf.partial"
     final = output / "text.gguf"
-    report = {"started_utc": now(), "source": model, "verified": False, "failure": None}
+    report = {"started_utc": now(), "source": model, "verified": False, "failure": None,
+              "tokenizer_variant": "gemma4-bpe" if args.native_gemma_tokenizer else "original",
+              "metadata_changes": [{"key": TOKENIZER_MODEL_KEY, "from": "llama", "to": "gemma4"}]
+                                  if args.native_gemma_tokenizer else []}
     if args.resume:
         previous = json.loads((output / "verification.json").read_text())
         if (previous.get("verified") or previous.get("source", {}).get("gguf_digest") != model["gguf_digest"]
+                or previous.get("tokenizer_variant", "original") != report["tokenizer_variant"]
                 or not partial.is_file() or final.exists()):
             raise BenchmarkError("Resume requires a failed verification of this model and an existing partial GGUF")
         attempt = len(list(output.glob("verification-aborted-*.json"))) + 1
@@ -254,14 +273,14 @@ def derive(args):
                            "retained_tensor_bytes": sum(int(t.n_bytes) for t in selected)})
             if not args.resume:
                 print(f"Copying {len(selected)} text tensors ({report['retained_tensor_bytes']} bytes)", flush=True)
-                write_text_gguf(reader, selected, source, partial, guard)
+                write_text_gguf(reader, selected, source, partial, guard, args.native_gemma_tokenizer)
             else:
                 print("Resuming verification of the preserved partial GGUF", flush=True)
             expected = snapshot(reader, selected)
             del selected, reader
             gc.collect()
             print("Validating metadata and SHA-256 of every retained tensor", flush=True)
-            report["tensors"] = verify_text_gguf(source, expected, partial, guard)
+            report["tensors"] = verify_text_gguf(source, expected, partial, guard, args.native_gemma_tokenizer)
             # Validate the original content-addressed blob, too, using a bounded read.
             original_hash = file_hash(source, guard)
             if f"sha256:{original_hash}" != model["gguf_digest"]:
@@ -296,6 +315,8 @@ def main():
     parser.add_argument("--model", choices=list(EXPECTED), required=True)
     parser.add_argument("--model-store", type=Path, default=Path("/usr/share/ollama/.ollama/models"))
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--native-gemma-tokenizer", action="store_true",
+                        help="Change only tokenizer.ggml.model from llama to gemma4, verified explicitly")
     parser.add_argument("--resume", action="store_true", help="Verify an existing partial artifact without rewriting it")
     args = parser.parse_args()
     try:

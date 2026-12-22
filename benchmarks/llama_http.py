@@ -17,7 +17,8 @@ from pathlib import Path
 from llama_bench import resolve_model, verified_artifact
 from run import (BenchmarkError, HERE, Host, Ollama, aggregate, append_json,
                  check_cold_budget, command as system_command, ensure_idle, make_plan, metrics, now,
-                 safety_reason, sha256, summarize, tokenizer_probe_plan, write_json)
+                 safety_reason, sha256, summarize, tokenizer_probe_plan, write_json,
+                 gemma4_text_prompt, quality_only_plan, quality_score)
 
 
 def sse_events(response):
@@ -123,8 +124,10 @@ def request_completion(client, guard, case, model, args, request_id):
     guard.deadline = time.monotonic() + args.timeout
     initial = guard.host.sample()
     sample_index = len(guard.samples)
-    tokens = client.json("/tokenize", {"content": case["prompt"], "add_special": True, "parse_special": True})["tokens"]
-    payload = {"prompt": case["prompt"], "n_predict": case["num_predict"], "stream": True,
+    prompt = gemma4_text_prompt(case["prompt"]) if args.gemma4_chat else case["prompt"]
+    tokens = client.json("/tokenize", {"content": prompt, "add_special": not args.explicit_token_ids,
+                                      "parse_special": True})["tokens"]
+    payload = {"prompt": tokens if args.explicit_token_ids else prompt, "n_predict": case["num_predict"], "stream": True,
                "cache_prompt": True, "temperature": 0, "seed": args.seed, "top_k": 64,
                "top_p": 0.95, "min_p": 0, "repeat_penalty": 1.0, "id_slot": 0}
     record = {"request_id": request_id, "timestamp_utc": now(), "model": model["name"],
@@ -132,6 +135,9 @@ def request_completion(client, guard, case, model, args, request_id):
               "request": payload, "tokenized_prompt_count": len(tokens),
               "tokenized_prompt_sha256": sha256(json.dumps(tokens)), "ttft_first_s": None,
               "ttft_visible_s": None, "terminal": None, "status": "failed"}
+    if args.gemma4_chat:
+        record["rendered_prompt"] = prompt
+        record["rendered_prompt_sha256"] = sha256(prompt)
     connection = client.connection(timeout=args.timeout)
     started = time.monotonic()
     parts = []
@@ -168,6 +174,8 @@ def request_completion(client, guard, case, model, args, request_id):
         record["elapsed_s"] = time.monotonic() - started
         record["output"] = "".join(parts)
         record["memory_and_thermal"] = aggregate([{"elapsed_s": 0, **initial}, *guard.samples[sample_index:]])
+    if "scorer" in case and record["status"] == "ok":
+        record["quality_score"] = quality_score(case, record["output"])
     return record
 
 
@@ -201,7 +209,9 @@ def campaign(args):
     corpus = json.loads((HERE / "cases.json").read_text())
     plan = (tokenizer_probe_plan() if args.tokenizer_probe else
             list(make_plan(corpus, args.targets, args.limits, args.repeats, False)))
-    if args.cold_warm_only:
+    if args.quality_only:
+        plan = quality_only_plan(corpus, max(args.limits))
+    elif args.cold_warm_only:
         plan = plan[:2]
     args.output.mkdir(parents=True, exist_ok=False)
     metadata = {"schema_version": 1, "started_utc": now(), "runtime": "llama-server", "model": model,
@@ -258,6 +268,10 @@ def main():
     parser.add_argument("--targets", type=int, nargs="+", choices=[128, 512, 2048], default=[128, 512, 2048])
     parser.add_argument("--limits", type=int, nargs="+", choices=[128, 256], default=[128])
     parser.add_argument("--repeats", type=int, default=1, choices=[1, 3, 5])
+    parser.add_argument("--gemma4-chat", action="store_true", help="Render a single Gemma 4 user turn using the pinned Ollama format")
+    parser.add_argument("--quality-only", action="store_true", help="Run only the versioned quality cases")
+    parser.add_argument("--explicit-token-ids", action="store_true",
+                        help="Tokenize without automatic special tokens and pass the exact IDs to /completion")
     parser.add_argument("--tokenizer-probe", action="store_true", help="Check simple literal input token counts with one output token")
     parser.add_argument("--cold-warm-only", action="store_true", help="Only perform the first literal prompt and its identical warm repetition")
     parser.add_argument("--context", type=int, default=4096)
@@ -267,6 +281,10 @@ def main():
     parser.set_defaults(interval=0.25, min_ram_gib=1, start_ram_gib=2, vram_reserve_gib=2,
                         max_swap_growth_mib=256, max_temp_c=90)
     args = parser.parse_args()
+    if args.gemma4_chat and (not args.explicit_token_ids or not args.model.startswith("gemma4:")):
+        parser.error("Gemma 4 chat requires a Gemma 4 model and --explicit-token-ids")
+    if args.quality_only and (args.tokenizer_probe or args.cold_warm_only):
+        parser.error("Choose quality-only or a reduced performance plan")
     if args.tokenizer_probe and args.cold_warm_only:
         parser.error("Choose either tokenizer-probe or cold-warm-only")
     if args.timeout <= 0 or args.context < max(args.targets) + max(args.limits) + 128:

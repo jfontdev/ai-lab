@@ -1,5 +1,48 @@
 # AI Lab · Registro de progreso
 
+## 2026-12-22 (UTC) · Compatibilidad del tokenizer Gemma 4
+
+**Rama:** `feat/llama-cpp-benchmarks`. Los artefactos grandes de prueba y el worktree se restauraron tras el reinicio en `~/ai-lab-experiments`, con los mismos paquetes llama.cpp 13548 y hashes de la campaña anterior. El checkout del servicio permanece independiente. Las comprobaciones de memoria inicial muestran 7,4 GiB de RAM general y Ollama sin modelos residentes.
+
+- La diferencia de tokenización se reproduce a nivel de vocabulario, sin cargar los pesos en GPU. Ollama v0.20.5 etiqueta el GGUF con `tokenizer.ggml.model=llama`, aunque su implementación Gemma 4 utiliza BPE con normalización SentencePiece. llama.cpp 13548 interpreta esa etiqueta como SPM; su etiqueta `gemma4` activa BPE. En la copia de vocabulario se cambia exclusivamente ese metadato. Los 29 vectores de referencia del tokenizer de Ollama coinciden con la variante nativa (1/29 con la etiqueta original). El ejemplo `hello world` pasa de cuatro IDs a dos. Los cinco prompts literales del corpus también reproducen los conteos de Ollama obtenidos anteriormente (139, 139, 148, 573, 2302). Fuentes fijadas: [conversor Ollama](https://github.com/ollama/ollama/blob/v0.20.5/convert/convert_gemma4.go), [modelo Ollama](https://github.com/ollama/ollama/blob/v0.20.5/model/models/gemma4/model.go), [vectores de referencia](https://github.com/ollama/ollama/blob/v0.20.5/model/models/gemma4/tokenizer_reference_test.go), [llama-vocab.cpp](https://github.com/ggml-org/llama.cpp/blob/18e1bd7e513971330432b4d0f5b217cf5237dbc1/src/llama-vocab.cpp).
+- La derivación E2B `--native-gemma-tokenizer` verifica los 601 tensores de texto, idénticos byte a byte, y confirma exactamente un cambio en el metadato indicado. SHA-256 del GGUF derivado `dd5b0c84716c320785457ce17cb3368026c2538b3b28db290b88a1c72176e2e2`; tamaño 6.178.839.072 bytes. Crecimiento máximo de swap 209,45 MiB (límite 256 MiB), pico DIMM 43,5 °C. El almacén original permanece intacto.
+- `--explicit-token-ids` permite enviar los IDs sin BOS implícito a llama-server. El archivo instalado carece de plantilla de chat GGUF, por lo que `--gemma4-chat` reproduce la plantilla de una intervención de usuario de Ollama v0.20.5 con un BOS explícito. Las peticiones de Ollama usan `/api/chat` y los dos ejecutores guardan el hash del mensaje renderizado. `--quality-only` ejecuta las cinco pruebas del corpus versionado. Los 23 tests de Python pasan con las dependencias GGUF fijadas.
+- Evidencia reproducible: [auditoría de vocabulario](../benchmarks/baselines/2026-12-22-tokenizer-audit/audit.json), [integridad del GGUF corregido](../benchmarks/baselines/2026-12-22-gemma-e2b-native-derivation/verification.json) y [procedimiento](../benchmarks/LLAMA_CPP.md).
+
+### Comparación HTTP E2B corregida
+
+Las 15 peticiones terminaron correctamente con los mismos hashes de texto, los mismos conteos de entrada y 128 tokens de salida por petición. Los dos llama-server produjeron hashes idénticos de las secuencias de IDs. Ollama no expone los IDs ni la cantidad de tokens recuperados de caché en este endpoint. El caso caliente reutilizó 134 de 139 tokens en ambos llama-server. La variante nativa y los IDs explícitos eliminan la discrepancia observada en la campaña anterior para E2B.
+
+| Caso | Entrada (tokens) | Ollama tok/s | Vulkan tok/s | ROCm tok/s | Ollama TTFT s | Vulkan TTFT s | ROCm TTFT s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Frío | 139 | 23,84 | 26,25 | 24,47 | 4,101 | 0,260 | 0,253 |
+| Caliente | 139 | 24,66 | 26,51 | 24,48 | 0,245 | 0,059 | 0,147 |
+| 128 | 148 | 24,59 | 26,49 | 24,43 | 0,368 | 0,171 | 0,187 |
+| 512 | 573 | 24,27 | 25,99 | 23,60 | 1,158 | 0,473 | 0,399 |
+| 2048 | 2302 | 23,10 | 22,05 | 20,31 | 2,840 | 1,143 | 1,147 |
+
+Arranque llama-server antes de la primera petición: Vulkan 2,008 s y ROCm 0,753 s. Ollama incluye su carga on-demand en TTFT. La VRAM reportada por amdgpu alcanzó 7,23 GiB, 1,74 GiB y 1,98 GiB respectivamente. La memoria compartida también incluye GTT y RAM, por lo que estos valores no representan toda la ocupación de los procesos. Pico DIMM 52,25 °C, 53,75 °C y 54,25 °C. Se esperó a una lectura DIMM de 45,5 °C o inferior y Ollama sin modelos residentes entre campañas. Se mantiene una repetición por condición, con page cache del SO sin limpiar. Los resultados favorecen la TTFT de llama.cpp y la generación de Vulkan para prompts cortos en este piloto. En el prompt largo Ollama obtiene mayor tasa de generación. La selección definitiva depende de repeticiones, calidad y los perfiles E4B/26B.
+
+Resultados: [Ollama](../benchmarks/baselines/2026-12-22-http-e2b-corrected-ollama/summary.csv), [Vulkan](../benchmarks/baselines/2026-12-22-http-e2b-corrected-vulkan/summary.csv), [ROCm](../benchmarks/baselines/2026-12-22-http-e2b-corrected-rocm/summary.csv).
+
+### Paridad de calidad en chat E2B
+
+Se completaron los cinco casos de calidad en cada runtime. Los hashes de la plantilla renderizada, los conteos de entrada (59, 53, 70, 119, 70), los conteos de salida (3, 32, 2, 30, 5) y el texto de las respuestas coinciden en los tres runtimes. El primer intento Ollama se abortó durante la carga por 273,61 MiB de crecimiento de swap, sobre el límite de 256 MiB. Se conservó el intento y la repetición terminó correctamente tras comprobar la recuperación térmica y ausencia de modelos residentes.
+
+| Caso | Esperado | Respuesta de los tres runtimes | Puntuación estricta |
+|---|---|---|---:|
+| Lógica ES | 33 | 28 | 0 |
+| Extracción JSON | Objeto JSON | Objeto correcto dentro de bloque Markdown | 0 |
+| Traza Python | 5 | 6 | 0 |
+| RAG con respuesta | Objeto JSON | Objeto correcto dentro de bloque Markdown | 0 |
+| RAG sin respuesta | DESCONOCIDO | DESCONOCIDO | 1 |
+
+Puntuación estricta 1/5 en cada uno. Los dos objetos JSON contienen los valores correctos, pero incumplen el formato exigido. Esta prueba pequeña comprueba paridad y cumplimiento de instrucciones; no mide calidad general ni permite extrapolar a otros modelos. Los runtimes producen respuestas idénticas en los cinco casos con temperatura 0, lo que respalda la compatibilidad de la variante E2B comprobada.
+
+Resultados: [Ollama, repetición](../benchmarks/baselines/2026-12-22-chat-e2b-corrected-ollama-retry/requests.jsonl), [Vulkan](../benchmarks/baselines/2026-12-22-chat-e2b-corrected-vulkan/requests.jsonl), [ROCm](../benchmarks/baselines/2026-12-22-chat-e2b-corrected-rocm/requests.jsonl), [aborto Ollama](../benchmarks/baselines/2026-12-22-chat-e2b-corrected-ollama/metadata.json).
+
+**Siguiente incremento:** reproducir la variante nativa y la paridad de tokenizer en E4B y 26B, repetir comparaciones frío/caliente con las mismas condiciones de seguridad y caracterizar caché y contexto. La compatibilidad comprobada es específica de E2B, Ollama v0.20.5 y llama.cpp 13548. No se ha actualizado ningún servicio.
+
 ## 2026-12-21 (UTC) · Comparación HTTP de Ollama y llama.cpp
 
 **Estado:** validada una comparación HTTP inicial de las nueve combinaciones de los tres Gemma y los tres runtimes. `llama_http.py` usa un `llama-server` temporal (loopback, un slot y 4096 de contexto), con arranque y cierre del proceso controlados, SSE incremental, tiempos nativos, tokenización y muestreo de memoria/temperatura. La discrepancia de tokenización entre Ollama y llama.cpp permanece como cuestión a resolver antes de una comparación estricta de prefill. Los benchmarks de generación y TTFT se conservan como mediciones de peticiones con texto idéntico y sus correspondientes conteos reales.
