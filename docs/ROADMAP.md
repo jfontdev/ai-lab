@@ -88,7 +88,7 @@ Rama sugerida `fix/backend-streaming`. Se puede desarrollar y probar con un upst
 
 ## Fase 4 · Ansible reproducible y seguridad (0.3.x)
 
-**Avance 4.4:** ensayo Ubuntu 24.04 VM completado: instalación nueva y migración de instalación anterior con segunda ejecución `changed=0` en ambos casos; HTTPS/ACL reales, copia verificable y rollback integral superados. Credenciales de producción preparadas fuera de Git y procedimiento en [DEPLOY.md](../ansible/DEPLOY.md). Pendiente ventana aprobada y validación del host/GPU.
+**Fase 4 completada:** ensayo Ubuntu 24.04 VM y migración/rollback verificados; producción aplicada en release `6cdcdc7`, `ok=121 changed=33 failed=0` y segunda ejecución `ok=97 changed=0 failed=0`. HTTPS/token, firewall, identidad de datos y smoke E2B ROCm 100% GPU correctos. OpenWebUI confirmado por el propietario. Ver [PROGRESS.md](PROGRESS.md) y [DEPLOY.md](../ansible/DEPLOY.md). Próximo incremento: fase 5.
 
 **Avance 4.3:** política LAN IPv4 acordada, backend HTTPS/token, Ollama/Qdrant loopback, firewall dedicado, credenciales systemd, aislamiento de servicios y SSH estricto. Node 26 pasa 29 pruebas, guardas de lectura y renderizado validados. Pendiente 4.4: CA/token reales, verificación privilegiada, backup/migración, convergencia y despliegue autorizado.
 
