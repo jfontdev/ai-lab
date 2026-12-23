@@ -117,9 +117,9 @@ Rama sugerida `feat/ansible-hardening`. Reconciliar la configuración efectiva i
 - [x] 5.5 — Visión local, herramientas, JSON estructurado y razonamiento. 72 pruebas y smoke real de las cuatro capacidades con E2B; restricción de compatibilidad de Ollama 0.20.5 documentada. [Contrato y límites](gateway-capabilities.md).
 - [x] 5.6 — Embeddings e indexación documental. Dos candidatos medidos, endpoint, CLI, revisiones y alias Qdrant validados en instancia aislada; 82 pruebas. [Contrato y evidencia](rag-index.md).
 - [x] 5.7 — RAG conversacional y citas. Recall@5 12/12, precisión de citas 3/3 y abstención 2/2 en corpus sintético, con 87 pruebas. [Contrato y evidencia](rag-chat.md).
-- [ ] 5.8 — Observabilidad, integración y despliegue. Implementación y validación completas (88 pruebas, VM con backup, convergencia e idempotencia, conexión OpenWebUI y GPU real). Release preparado; ejecución de la ventana autorizada pendiente de sudo interactivo. [Contrato y evidencia](gateway-release.md).
+- [x] 5.8 — Observabilidad, integración y despliegue. Release `29e2ff7` desplegado y verificado, backup de producción válido, segunda convergencia sin cambios y smoke GPU exitoso tras reintento. OpenWebUI confía en la CA; conexión administrativa y comprobación desde otro cliente físico LAN pendientes del propietario. [Contrato y evidencia](gateway-release.md).
 
-Integración y despliegue pendientes de revisión, convergencia en VM y ventana autorizada.
+Gateway 0.4 desplegado en 192.168.1.39:3000 con HTTPS/Bearer. Conservar backup y release anterior hasta aceptar la recuperación.
 
 
 Ramas independientes para cada componente. Migrar gradualmente el backend estable a TypeScript con interfaces tipadas de proveedor, modelos, eventos y métricas. Construir y probar por separado antes de cambiar el servicio activo.
