@@ -853,4 +853,15 @@ Rama `feat/rag-library-6.2` desde main `2985af2`. El propietario autorizó compa
 
 En `feat/rag-library-6.2`, systemd confirmó el release activo `6.2-91cc10a`. El navegador mostró el rechazo de RAG para una consulta de texto y el gateway registró HTTP 422. La prueba anterior omitía las definiciones automáticas. No se inspeccionó la petición privada. El parche excluye las herramientas ofrecidas de la generación documental y mantiene el rechazo de llamadas y resultados en el historial.
 
-`npm run typecheck` y `npm test` (103/103). Prueba local SSE con las 26 definiciones de la sesión sintética de OpenWebUI 0.14.3, `rag-fast`, biblioteca publicada, temperatura 0, semilla 42 y máximo 192 tokens. La pregunta sobre el límite de herramientas devolvió HTTP 200, 64 herramientas, referencia a herramientas.md y cierre [DONE] en 6,65 s. Sin modelos residentes al finalizar. Pendiente activar con `--rag-guides` y verificar en navegador. No requiere reindexación. Mantener 6.2-91cc10a para recuperación.
+`npm run typecheck` y `npm test` (103/103). Prueba local SSE con las 26 definiciones de la sesión sintética de OpenWebUI 0.14.3, `rag-fast`, biblioteca publicada, temperatura 0, semilla 42 y máximo 192 tokens. La pregunta sobre el límite de herramientas devolvió HTTP 200, 64 herramientas, referencia a herramientas.md y cierre [DONE] en 6,65 s. Sin modelos residentes al finalizar. No requiere reindexación. Mantener 6.2-91cc10a para recuperación.
+
+### 2026-12-23 UTC · Cierre de la fase 6.2
+
+Rama `feat/rag-library-6.2`. A las 21:15 UTC, `systemctl show ai-backend -p ActiveState -p BindReadOnlyPaths` confirmó el servicio activo desde `6.2.1-fddd267`. La consulta local a `/collections/ai_lab_rag_guides` devolvió estado `green` y tres puntos.
+
+El propietario comprobó en OpenWebUI con `lab.rag-fast` los dos casos de aceptación de la [biblioteca inicial](rag-chat.md#comprobación-en-openwebui).
+
+- El límite de 64 herramientas por petición de chat normal apareció con la referencia [S1] a `herramientas.md`, sección «Herramientas de OpenWebUI», líneas 1–5.
+- Al preguntar por el total de vectores de la colección, el gateway devolvió el aviso bilingüe de información insuficiente sin citas. Esa cifra no figura en las guías.
+
+La indexación sigue siendo manual. El siguiente paso es 6.3, indexación automática con recuperación de la revisión anterior.

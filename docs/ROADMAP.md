@@ -139,7 +139,7 @@ Fase cerrada el 2026-12-23. Release 54c67e9 desplegado al cierre de esa fase con
 
 Aprobada el 2026-12-23. Mantener el gateway como punto de entrada para inferencia y validar cada incremento de forma independiente antes de activarlo. Las credenciales y los documentos privados quedan fuera del repositorio.
 
-**6.1 a 6.1.2 completadas el 2026-12-23.** OpenWebUI 0.14.3 conectado al gateway `6.1.2-4e25b61`. 6.2 en validación. La activación en producción requiere una ventana de mantenimiento.
+**6.1 y 6.2 completadas el 2026-12-23.** OpenWebUI 0.14.3 conectado al gateway `6.2.1-fddd267`. Se verificaron en el navegador una respuesta con su fuente y una abstención sin citas. El siguiente paso es 6.3, indexación automática.
 
 | Paso | Objetivo | Criterio de aceptación |
 |---|---|---|
