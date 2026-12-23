@@ -1,3 +1,5 @@
+> Documento histórico de la arquitectura 0.2.0. Consulta la [guía actual](../README.md).
+
 # AI Lab Setup - GEEKOM HX370
 ## Version 0.2.0
 

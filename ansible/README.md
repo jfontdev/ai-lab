@@ -1,3 +1,5 @@
+> Para actualizar el gateway desde 5.8 usa [GATEWAY-RELEASE.md](GATEWAY-RELEASE.md). Los procedimientos de 4.4 se conservan para recuperación histórica. Consulta la [guía actual](../README.md).
+
 # AI Lab Ansible Playbook
 
 Ansible setup for provisioning the AI Lab stack on Ubuntu Server 24.04.

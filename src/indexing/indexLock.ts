@@ -1,3 +1,4 @@
+import { validAlias } from '../domain/vectorSpace.js';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import { join } from 'node:path';
 
 /** Hold an OS lock across indexing; the kernel releases it on process exit. */
 const withIndexLock = async <T>(directory: string, alias: string, operation: () => Promise<T>): Promise<T> => {
-  if (!/^ai_lab_rag(?:_[a-z0-9]+)*$/.test(alias) || alias.length > 40) {
+  if (!validAlias(alias)) {
     throw new Error('Invalid ingestion alias');
   }
 

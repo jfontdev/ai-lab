@@ -1,3 +1,5 @@
+> Referencia histórica de fase 3 para el contrato heredado de /chat. Consulta la [guía actual](../README.md).
+
 # Backend de inferencia (fase 3)
 
 Backend con módulos ES nativos de Node.js 26 y Express. La versión de desarrollo está fijada en `.nvmrc`. El proveedor actual es Ollama. El ejecutor de benchmarks permanece independiente.

@@ -1,7 +1,7 @@
+import { requestScope } from '../http/requestScope.js';
 import type { RequestHandler } from 'express';
 import type { BackendConfig } from '../config/backend.js';
 import { parseEmbedding, encodeVector } from '../domain/embedding.js';
-import { HttpError } from '../errors/httpError.js';
 import { handleOpenaiError } from '../errors/openaiError.js';
 import type { EmbeddingService } from '../services/embeddings.js';
 
@@ -10,21 +10,7 @@ const createEmbeddingController = (
   config: BackendConfig,
   service: EmbeddingService,
 ): RequestHandler<Record<string, string>, unknown, unknown> => async (req, res) => {
-  const controller = new AbortController();
-  const { signal } = controller;
-
-  const deadline = setTimeout(
-    () => controller.abort(new HttpError(504, 'Embedding request timed out')),
-    config.timeoutMs,
-  );
-
-  const onClose = () => {
-    if (!res.writableFinished) {
-      controller.abort();
-    }
-  };
-
-  res.once('close', onClose);
+  const { signal, dispose } = requestScope(res, config.timeoutMs, 'Embedding request timed out');
 
   try {
     const request = parseEmbedding(req.body, config);
@@ -49,9 +35,7 @@ const createEmbeddingController = (
   } catch (error) {
     await handleOpenaiError(error, res, signal);
   } finally {
-    clearTimeout(deadline);
-    res.removeListener('close', onClose);
-    controller.abort();
+    dispose();
   }
 };
 

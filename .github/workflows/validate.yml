@@ -1,0 +1,30 @@
+name: Gateway
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      ANSIBLE_BECOME_ASK_PASS: 'False'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install openai==3.75.0 ansible-core==2.16.14
+      - run: ansible-galaxy collection install -r ansible/requirements.yml
+      - run: npm ci
+      - run: npm run typecheck
+      - run: OPENAI_TEST_PYTHON="$(command -v python)" npm test
+      - run: python -m unittest discover -s ansible/maintenance -p 'test_*.py'
+      - working-directory: ansible
+        run: |
+          ansible-playbook -i inventory.ini playbook.yml --syntax-check
+          ANSIBLE_CONFIG=ansible.local.cfg ansible-playbook playbook.yml --syntax-check
+          ansible-playbook -i inventory.rehearsal.yml playbook.yml --syntax-check

@@ -266,13 +266,27 @@
 
 - name: Check compiled release stamp
   ansible.builtin.stat:
-    path: "{{ app_dir }}/dist/.build-{{ backend_build_fingerprint }}"
+    path: "{{ app_dir }}/dist/.build-current"
+    checksum_algorithm: sha256
   register: backend_build_stamp
 
 - name: Check compiled backend entrypoint
   ansible.builtin.stat:
     path: "{{ app_dir }}/dist/server.js"
   register: backend_compiled_entrypoint
+
+- name: Decide whether the current output matches the source
+  ansible.builtin.set_fact:
+    backend_rebuild: >-
+      {{ backend_build_stamp.stat.checksum | default('') != (backend_build_fingerprint | hash('sha256'))
+         or not backend_compiled_entrypoint.stat.exists or backend_npm_install.changed | default(false) }}
+
+- name: Invalidate the previous build before writing any output
+  ansible.builtin.file:
+    path: "{{ app_dir }}/dist/.build-current"
+    state: absent
+  become_user: "{{ app_user }}"
+  when: not ansible_check_mode and backend_rebuild
 
 - name: Build backend when sources or dependencies change
   ansible.builtin.command: "{{ node_bin_dir }}/npm run build"
@@ -283,14 +297,12 @@
   become_user: "{{ app_user }}"
   register: backend_build
   notify: Restart ai-backend
-  when:
-    - not ansible_check_mode
-    - not backend_build_stamp.stat.exists or not backend_compiled_entrypoint.stat.exists or backend_npm_install.changed | default(false)
+  when: not ansible_check_mode and backend_rebuild
 
 - name: Record successful backend build
   ansible.builtin.copy:
-    content: "{{ backend_build_fingerprint }}\n"
-    dest: "{{ app_dir }}/dist/.build-{{ backend_build_fingerprint }}"
+    content: "{{ backend_build_fingerprint }}"
+    dest: "{{ app_dir }}/dist/.build-current"
     mode: '0644'
   become_user: "{{ app_user }}"
   when: backend_build.changed | default(false)

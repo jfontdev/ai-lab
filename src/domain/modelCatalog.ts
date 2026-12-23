@@ -2,6 +2,15 @@ import { isRecord } from './record.js';
 
 export const profiles = ['fast', 'balanced', 'quality', 'auto'] as const;
 export type RoutingProfile = typeof profiles[number];
+
+// Reserve aliases even when retrieval is disabled, so enabling it cannot shadow a model.
+export const ragAliases: ReadonlyMap<string, RoutingProfile> = new Map([
+  ...profiles.map(profile => [`rag-${profile}`, profile] as const),
+  ['rag', 'auto'] as const,
+]);
+
+export const isReservedModel = (id: string) => isProfile(id) || ragAliases.has(id);
+
 export type Capability = 'text' | 'vision' | 'tools' | 'reasoning' | 'embeddings' | 'audio' | 'structured';
 
 export interface ModelEntry {
@@ -77,7 +86,7 @@ const isEntry = (value: unknown): value is ModelEntry => {
   }
 
   // Reserve profile names and require identifiers that can be used in model requests.
-  if (/\s/.test(value.id) || /\s/.test(value.tag) || profiles.some(profile => profile === value.id)) {
+  if (/\s/.test(value.id) || /\s/.test(value.tag) || isReservedModel(value.id)) {
     return false;
   }
 
@@ -154,7 +163,7 @@ const parseCatalog = (value: unknown): ModelCatalog => {
 
   // IDs and canonical tags must resolve unambiguously, including against profile names.
   const conflictingNames = models.some(model =>
-    profiles.some(profile => profile === model.tag) ||
+    isReservedModel(model.tag) ||
     models.some(other => other !== model && canonicalTag(other.tag) === canonicalTag(model.id)),
   );
 

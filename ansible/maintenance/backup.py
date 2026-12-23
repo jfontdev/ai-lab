@@ -119,6 +119,17 @@ def record_configuration(directory):
     table = run(['nft', 'list', 'table', 'inet', 'ai_lab_lan'], check=False)
     if table.returncode == 0:
         write_file(directory / 'ai-lab-table-before.nft', table.stdout)
+    # Keep the original checkout record for the legacy 4.4 restore procedure.
+    unit = Path('/etc/systemd/system/ai-backend.service')
+    if unit.exists() and '/run/ai-lab-backend/dist' in unit.read_text():
+        from gatewayRelease import previous_entrypoint
+
+        entry = previous_entrypoint(unit.read_text())
+        release = entry.parents[1]
+        commit = run(['git', '-c', f'safe.directory={release}', '-C', str(release), 'rev-parse', 'HEAD'])
+        manifest = {'entrypoint': str(entry), 'commit': commit.stdout.decode().strip(), 'sha256': checksum(entry)}
+        write_file(directory / 'gateway-release.json', json.dumps(manifest, indent=2).encode())
+
     checkout = run(['git', '-c', 'safe.directory=/home/jordi/ai-stack', '-C', '/home/jordi/ai-stack', 'rev-parse', 'HEAD'])
     write_file(directory / 'backend-checkout-before.txt', checkout.stdout)
 

@@ -1,3 +1,4 @@
+import { validAlias } from '../domain/vectorSpace.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { llamaReference } from './llamaCatalog.js';
@@ -207,7 +208,7 @@ const loadConfig = (env: NodeJS.ProcessEnv = process.env): BackendConfig => {
   const threshold = Number(env.RAG_SCORE_THRESHOLD ?? '0.35');
   const ragModel = env.RAG_EMBEDDING_MODEL ?? 'embeddinggemma:300m';
 
-  if (alias && (!/^ai_lab_rag(?:_[a-z0-9]+)*$/.test(alias) || alias.length > 40
+  if (alias && (!validAlias(alias)
       || ragUrl.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(ragUrl.hostname)
       || ragUrl.username || ragUrl.password || ragUrl.search || ragUrl.hash
       || !Number.isFinite(threshold) || threshold < 0 || threshold > 1

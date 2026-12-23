@@ -130,3 +130,7 @@ Ramas independientes para cada componente. Migrar gradualmente el backend establ
 - Observabilidad mediante métricas de tiempo, tokens, cola, errores, cancelación, modelo y backend, sin prompts ni credenciales. Documentar fallos recuperables, rollback y operación.
 
 **Salida:** clientes existentes funcionales, API interoperable, selección justificable de modelo y RAG verificable con corpus de evaluación local.
+
+## 5.9 · Consolidación del gateway
+
+Cambios en desarrollo sobre 5.8. El alcance comprende documentación de entrada, pruebas y CI, actualización y recuperación, catálogo, controllers, concurrencia, compatibilidad RAG, monitor de benchmarks y regresión. Consultar [PROGRESS.md](PROGRESS.md) para distinguir validaciones locales de despliegues.

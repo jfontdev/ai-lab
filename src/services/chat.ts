@@ -9,7 +9,7 @@ import { logEvent } from '../observability/events.js';
 import { observeResources } from '../observability/resources.js';
 import { metrics, type InferenceMetrics } from '../observability/metrics.js';
 import { createInferenceCoordinator } from './inferenceCoordinator.js';
-import { verifyRelease } from './embeddings.js';
+import { verifyRelease } from './modelRelease.js';
 import { ChatQueue } from './chatQueue.js';
 
 export interface AppOptions {
@@ -17,7 +17,7 @@ export interface AppOptions {
   getAvailableVram?: () => Promise<number | null>;
 }
 
-interface ChatOutput {
+export interface ChatOutput {
   onStart: (model: string) => void | Promise<void>;
   onText: (text: string) => Promise<void>;
   onThinking?: (text: string) => Promise<void>;
@@ -171,7 +171,7 @@ const createChatService = (
   };
 
   return {
-    acquire: (signal: AbortSignal) => queue.acquire(signal),
+    withInferenceSlot: queue.withInferenceSlot.bind(queue),
     generate,
   };
 };

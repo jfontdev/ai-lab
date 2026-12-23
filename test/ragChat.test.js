@@ -1,3 +1,4 @@
+import { collectionPrefix } from '../dist/domain/vectorSpace.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -20,7 +21,7 @@ const fixture = async (t, options = {}) => {
   const entry = defaultEmbeddingCatalog[0];
   const generation = defaultCatalog.models[0];
   const revision = 'a'.repeat(64);
-  const collection = `ai_lab_rag_v1_${entry.digest}_${entry.dimension}_${revision}`;
+  const collection = collectionPrefix('ai_lab_rag', options.indexModel ?? entry, entry.validatedContext) + revision;
   const text = 'La API utiliza un token Bearer.';
   const calls = [];
   let residents = [];
@@ -116,5 +117,20 @@ describe('Conversational RAG', () => {
     const source = {id: 1, path: 'file.ts', startLine: 1, endLine: 2, text: 'a'.repeat(2000)};
     assert.equal(prepareContext(chat, [source], config).citations.length, 0);
     assert.equal(citeAnswer('Unsupported answer', [source]), abstention);
+  });
+});
+
+describe('Published vector space and citation integrity', () => {
+  it('rejects a changed query prefix before embedding the question', async t => {
+    const indexModel = { ...defaultEmbeddingCatalog[0], queryPrefix: 'different: ' };
+    const { complete, calls } = await fixture(t, { indexModel });
+
+    assert.equal((await complete()).status, 503);
+    assert.deepEqual(calls, []);
+  });
+
+  it('abstains on malformed references alongside a valid citation', () => {
+    const sources = [{ id: 1, path: 'example.md', startLine: 1, endLine: 2 }];
+    assert.equal(citeAnswer('Claim [S1] [Sx]', sources), abstention);
   });
 });

@@ -1,6 +1,6 @@
 import type { BackendConfig } from '../config/backend.js';
 import { HttpError } from '../errors/httpError.js';
-import { profiles } from '../domain/modelCatalog.js';
+import { profiles, ragAliases } from '../domain/modelCatalog.js';
 import { listModels, checkInstalledModel, runtimeVersion } from '../providers/ollama.js';
 import { availableEmbedding, findEmbedding } from './embeddings.js';
 import { createLlamaCppProvider } from '../providers/llamaCppProvider.js';
@@ -106,12 +106,9 @@ const availableModels = async (config: BackendConfig, signal: AbortSignal) => {
   }
 
   if (config.rag && available.some(model => model.id === config.rag?.model && model.embedding)) {
-    for (const profile of profiles) {
+    for (const [id, profile] of ragAliases) {
       if (available.some(model => model.id === profile && model.owned_by === 'ai-lab')) {
-        available.push({ id: `rag-${profile}`, object: 'model', created: 0, owned_by: 'ai-lab' });
-        if (profile === 'auto') {
-          available.push({ id: 'rag', object: 'model', created: 0, owned_by: 'ai-lab' });
-        }
+        available.push({ id, object: 'model', created: 0, owned_by: 'ai-lab' });
       }
     }
   }

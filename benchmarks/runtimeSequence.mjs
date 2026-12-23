@@ -1,3 +1,4 @@
+import { measure as sampleResources } from './shared/resourceMonitor.mjs';
 import { createListener, loadConfig } from '../dist/server.js';
 import { createLlamaManagerApp } from '../dist/management/llamaManager.js';
 import { llamaReference } from '../dist/config/llamaCatalog.js';
@@ -19,12 +20,7 @@ for (const name of await readdir('/sys/class/hwmon')) {
   if ((await readFile(`${path}/name`, 'utf8')).trim() === 'spd5118') dimms.push(`${path}/temp1_input`);
 }
 assert.ok(dimms.length);
-const measure = async () => {
-  const text = await readFile('/proc/meminfo', 'utf8');
-  const fields = Object.fromEntries([...text.matchAll(/^(\w+):\s+(\d+)/gm)].map(match => [match[1], Number(match[2]) * 1024]));
-  return { ram: fields.MemAvailable, swap: fields.SwapTotal - fields.SwapFree,
-    dimm: Math.max(...await Promise.all(dimms.map(async path => Number(await readFile(path, 'utf8'))))) };
-};
+const measure = () => sampleResources(dimms);
 const initial = await measure();
 assert.ok(initial.ram > 4 * 1024 ** 3 && initial.dimm < 50000);
 const root = await mkdtemp(join(tmpdir(), 'gateway-sequence-'));

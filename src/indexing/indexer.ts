@@ -1,3 +1,5 @@
+import { validAlias } from '../domain/vectorSpace.js';
+import { collectionPrefix } from '../domain/vectorSpace.js';
 import { CHUNK_BYTES, CHUNK_REVISION, OVERLAP_BYTES, type DocumentChunk, sha256 } from './documents.js';
 import type { EmbeddingIdentity, GatewayClient } from './gatewayClient.js';
 import { isRecord } from '../domain/record.js';
@@ -78,13 +80,13 @@ interface IndexOptions {
 
 /** Resume a deterministic collection and publish it only after every point is verified. */
 const indexCorpus = async ({ alias, model, chunks, gateway, qdrant, signal }: IndexOptions) => {
-  if (!/^ai_lab_rag(?:_[a-z0-9]+)*$/.test(alias) || alias.length > 40 || !chunks.length) {
+  if (!validAlias(alias) || !chunks.length) {
     throw new Error('Invalid ingestion alias or empty corpus');
   }
 
   const identity = await gateway.identity(model);
   const revision = corpusRevision(identity, chunks);
-  const collection = `${alias}_v1_${identity.digest}_${identity.dimension}_${revision}`;
+  const collection = collectionPrefix(alias, identity, identity.context) + revision;
 
   if (chunks.some(chunk => Buffer.byteLength(identity.documentPrefix + chunk.text) > identity.context)) {
     throw new Error('Chunk exceeds the selected embedding model context');

@@ -5,7 +5,8 @@
 - Repositorio `jfontdev/ai-lab`, checkout de trabajo habitual `~/ai-stack` en el GEEKOM A9 Max.
 - Plataforma de inferencia local sobre Ubuntu Server 24.04 LTS, AMD Ryzen AI 9 HX 370, Radeon 890M (gfx1150), 32 GB DDR5-5600 compartidos y NVMe de 1 TB.
 - Stack actual: Ollama (ROCm integrado), OpenWebUI y Qdrant en Docker, backend Node.js/Express bajo systemd y aprovisionamiento Ansible.
-- La arquitectura original está descrita en `docs/ai-lab.md` (0.2.0). Ansible alcanzó la versión 0.3.0 con la fase 4 completada. Consultar `docs/PROGRESS.md` para el estado medido y `docs/ROADMAP.md` para el orden de implementación.
+- Gateway 0.4.0. Empezar por [README.md](README.md) y [desarrollo](docs/development.md). Consultar docs/PROGRESS.md para mediciones y docs/ROADMAP.md para el orden de implementación.
+- Mantener una fuente de verdad para perfiles, límites y validaciones. Separar transporte HTTP y lógica de servicio. Revisar funciones largas por responsabilidad antes de introducir abstracciones. Usar withInferenceSlot para operaciones exclusivas y esperar la última escritura antes de devolver el turno.
 - Modelos de referencia instalados: `gemma4:e2b`, `gemma4:e4b`, `gemma4:26b`. El modelo de 26B tiene una referencia histórica aproximada de 10 tokens/s. Usar los tags, digests y mediciones del inventario actualizado para las comparaciones.
 
 ## Restricciones operativas

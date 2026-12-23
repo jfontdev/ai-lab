@@ -2,6 +2,12 @@
 
 La fase 5.6 incorpora `POST /v1/embeddings` y una CLI de administración para crear bibliotecas locales versionadas en Qdrant. El gateway comparte la cola de admisión con generación y comprueba la identidad del artefacto, versión del runtime, memoria y residencia antes de inferir. Cada petición de embeddings utiliza keep_alive=0 y verifica la liberación antes de entregar la reserva.
 
+## Migración 5.9
+
+La colección v2 identifica tag, digest, dimensión, contexto, versión del runtime y ambos prefijos. Si cambia un parámetro o el alias apunta a v1, la consulta devuelve 503 antes de generar el vector. Ejecuta la CLI indicada abajo con el corpus autorizado y el modelo vigente. El indexador verifica la colección nueva antes de mover el alias y conserva la anterior.
+
+Para permitir rollback a 5.8 sin cambiar el alias en uso, publica v2 con otro alias, por ejemplo `ai_lab_rag_v2`, y configura `RAG_COLLECTION_ALIAS` en el nuevo gateway. Conserva el alias v1 para el release anterior. Si RAG está deshabilitado no hay que migrar datos.
+
 ## Modelo seleccionado
 
 Evaluación local en Ollama 0.20.5/ROCm, contexto configurado 2048, 12 documentos sintéticos en español, inglés y código, 12 consultas y lotes de cuatro textos. El resultado corresponde a este corpus pequeño y no a una evaluación general de calidad.
@@ -53,7 +59,7 @@ Se admiten Markdown, TXT, PDF con texto extraíble y extensiones de código expl
 
 - Fragmentos de hasta 1024 bytes UTF-8, sin cortar caracteres, con hasta 128 bytes de solapamiento de líneas completas. Markdown conserva secciones, PDF conserva páginas y código conserva rangos de líneas.
 - SHA-256 del archivo y del fragmento, UUID determinista por fragmento y metadatos de origen relativos a la raíz.
-- Colección con namespace ai_lab_rag, digest completo del modelo, dimensión y hash de revisión documental (incluye versión, contexto, prefijos y política de chunking).
+- Colección con namespace ai_lab_rag, huella v2 del espacio vectorial y hash de revisión documental (incluye versión, contexto, prefijos y política de chunking).
 - Lotes de cuatro textos, escritura Qdrant con wait=true y verificación de IDs, payload, vectores y recuento exacto. Los lotes ya correctos se reutilizan tras interrupción. Los puntos incompatibles detienen la publicación.
 - Tras verificar toda la colección y la identidad del gateway se activa el alias de forma atómica. Las colecciones anteriores se conservan y se pueden recuperar cambiando nuevamente el alias a una revisión anterior verificada. La CLI nunca elimina colecciones.
 

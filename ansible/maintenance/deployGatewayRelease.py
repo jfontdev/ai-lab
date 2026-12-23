@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deploy the reviewed gateway after 4.4, preserving the existing CA, token and data."""
+"""Deploy the reviewed gateway from a detached release, preserving the existing CA, token and data."""
 
 import argparse
 import ipaddress
@@ -18,6 +18,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import ssl
 
+from gatewayRelease import previous_entrypoint
 from backup import BACKUP_ROOT, data_source, docker_inspect, run
 
 TLS = Path('/etc/ai-lab/tls')
@@ -64,10 +65,11 @@ def check_runtime(args, release):
 
     # Confirm the existing rollback unit and release are present before stopping services.
     old_unit = UNIT.read_text()
-    if '4.4-6cdcdc7/server.js' not in old_unit or not re.search(r'^Environment=HOST=\S+$', old_unit, re.M):
-        raise RuntimeError('Unexpected previous backend unit; review rollback before deploying')
-    if not Path('/home/jordi/ai-lab-experiments/releases/4.4-6cdcdc7/server.js').is_file():
-        raise RuntimeError('Previous release is missing')
+    entry = previous_entrypoint(old_unit)
+    bindings = run(['systemctl', 'show', 'ai-backend', '-p', 'BindReadOnlyPaths', '--value']).stdout.decode()
+    mount = entry.parent if entry.parent.name == 'dist' else entry
+    if f'{mount}:' not in bindings or release in entry.parents:
+        raise RuntimeError('Active release differs from the rollback unit or matches the target')
     return old_unit
 
 
@@ -120,7 +122,7 @@ def gpu_smoke(ip):
         raise RuntimeError('GPU smoke deferred because a model is already resident')
     initial_ram, initial_swap, temperature = memory_state()
     if initial_ram < 4 * 1024**3 or temperature >= 50000:
-        raise RuntimeError('GPU smoke deferred because memory or temperature limits are not satisfied')
+        raise RuntimeError(f'RAM={initial_ram} B (min {4*1024**3}), DIMM={temperature} m°C (limit 50000)')
 
     # Keep both the token and request body out of process arguments and output.
     with tempfile.TemporaryDirectory(prefix='gateway-smoke-') as name:
@@ -141,7 +143,8 @@ def gpu_smoke(ip):
             while process.poll() is None:
                 available, swap, temperature = memory_state()
                 if available < 1024**3 or swap - initial_swap > 256 * 1024**2 or temperature >= 55000:
-                    raise RuntimeError('Production GPU smoke stopped by memory or thermal guard')
+                    raise RuntimeError(f'RAM={available} B (min {1024**3}), swap increase={swap-initial_swap} B '
+                                       f'(max {256*1024**2}), DIMM={temperature} m°C (limit 55000)')
                 time.sleep(0.25)
             if process.returncode or not json.loads(output.read_text()).get('choices', [{}])[0].get('message', {}).get('content'):
                 raise RuntimeError('Production GPU smoke did not complete successfully')
@@ -183,16 +186,34 @@ def playbook(release, owner, ip):
         subprocess.run(command, cwd=release / 'ansible', env=env, check=True)
 
 
+def verify_gpu(ip):
+    # Activation has already passed HTTPS and authentication checks.
+    try:
+        gpu_smoke(ip)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+        raise SystemExit(f'Gateway active, GPU verification incomplete: {error}') from error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--commit', required=True)
+    parser.add_argument('--commit')
     parser.add_argument('--ip', required=True, type=lambda value: str(ipaddress.IPv4Address(value)))
-    parser.add_argument('--leaf-bundle', required=True, type=Path)
-    parser.add_argument('--label', required=True)
+    parser.add_argument('--leaf-bundle', type=Path)
+    parser.add_argument('--label')
     parser.add_argument('--confirm-window', action='store_true')
+    parser.add_argument('--verify-only', action='store_true')
     args = parser.parse_args()
     if os.geteuid() != 0 or not args.confirm_window or not os.environ.get('SUDO_USER'):
         parser.error('Run with sudo from the authorized maintenance session')
+    if args.verify_only:
+        if current_ip() != args.ip or args.commit or args.leaf_bundle or args.label:
+            parser.error('Verification requires only the current --ip and --confirm-window')
+        verify_api(args.ip)
+        verify_gpu(args.ip)
+        return
+
+    if not all((args.commit, args.label, args.leaf_bundle)):
+        parser.error('Deployment requires --commit, --label and --leaf-bundle')
     if not re.fullmatch(r'[0-9a-f]{40}', args.commit) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,80}', args.label):
         parser.error('Invalid commit or backup label')
     os.umask(0o077)
@@ -206,7 +227,7 @@ def main():
         # The existing backup utility quiesces data containers, verifies archives and restores their state.
         subprocess.run([sys.executable, str(release / 'ansible/maintenance/backup.py'), '--label', args.label, '--confirm-quiesce'], check=True)
         run(['sha256sum', '-c', 'SHA256SUMS'], cwd=BACKUP_ROOT / args.label)
-        if residents() or current_ip() != args.ip:
+        if UNIT.read_text() != old_unit or residents() or current_ip() != args.ip:
             raise RuntimeError('Host state changed during backup; deployment cancelled before altering credentials')
 
         # Save both existing leaf files before stopping the unit, in case replacement fails midway.
@@ -234,7 +255,7 @@ def main():
 
     print(f'Gateway deployed at https://{args.ip}:3000/v1; verified backup: {BACKUP_ROOT / args.label}', flush=True)
     # A resource-related smoke failure should not roll back an already healthy gateway.
-    gpu_smoke(args.ip)
+    verify_gpu(args.ip)
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
 import { logEvent } from '../observability/events.js';
 import { observeResources } from '../observability/resources.js';
-import { setTimeout as delay } from 'node:timers/promises';
+import { verifyRelease } from './modelRelease.js';
 import { performance } from 'node:perf_hooks';
 import type { BackendConfig } from '../config/backend.js';
 import type { EmbeddingInput } from '../domain/embedding.js';
@@ -32,33 +32,6 @@ const availableEmbedding = (config: BackendConfig, entry: EmbeddingModel, models
   }
 };
 
-/** Verify model release even if the request has been cancelled. */
-const verifyRelease = async (config: BackendConfig, model: string): Promise<void> => {
-  const signal = AbortSignal.timeout(20_000);
-
-  try {
-    while (!signal.aborted) {
-      const residents = await listModels(config, '/api/ps', signal);
-
-      if (!residents.length) {
-        return;
-      }
-
-      if (residents.some(entry => modelName(entry.name) !== modelName(model))) {
-        throw new HttpError(409, 'Another model became resident during embedding cleanup');
-      }
-
-      await delay(200, undefined, { signal });
-    }
-  } catch (error) {
-    if (!signal.aborted) {
-      throw error;
-    }
-  }
-
-  throw new HttpError(503, 'Ollama model did not release its resources');
-};
-
 /** Share the inference slot with all generation requests. */
 const createEmbeddingService = (
   config: BackendConfig,
@@ -68,7 +41,7 @@ const createEmbeddingService = (
   const provider = createEmbeddingProvider(config);
   const llama = config.llamaManager ? createLlamaCppProvider(config.llamaManager) : null;
 
-  const embed = async (request: EmbeddingInput, signal: AbortSignal, slotHeld = false) => {
+  const validate = (request: EmbeddingInput) => {
     const entry = findEmbedding(config, request.model);
 
     if (!entry || !entry.enabled || !entry.compatible) {
@@ -84,8 +57,10 @@ const createEmbeddingService = (
       throw new HttpError(422, 'Embedding input exceeds the validated context budget');
     }
 
-    const queuedAt = performance.now();
-    const release = slotHeld ? undefined : await queue.acquire(signal);
+    return entry;
+  };
+
+  const execute = async (request: EmbeddingInput, entry: EmbeddingModel, signal: AbortSignal, queuedAt: number) => {
     const acquiredAt = performance.now();
     let dispatched = false;
     let stopResources: ReturnType<typeof observeResources> | undefined;
@@ -138,23 +113,26 @@ const createEmbeddingService = (
           logEvent('embedding_release', { model: entry.tag, elapsedMs: performance.now() - releaseStarted });
         }
       } finally {
-        try {
-          if (stopResources) {
-            logEvent('embedding_resources', { model: entry.tag, provider: 'ollama', ...await stopResources() });
-          }
-        } finally {
-          release?.();
+        if (stopResources) {
+          logEvent('embedding_resources', { model: entry.tag, provider: 'ollama', ...await stopResources() });
         }
       }
     }
   };
 
-  return {
-    embed: (request: EmbeddingInput, signal: AbortSignal) => embed(request, signal),
-    // RAG owns the shared slot for the full retrieval and generation sequence.
-    embedWithinSlot: (request: EmbeddingInput, signal: AbortSignal) => embed(request, signal, true),
+  const embed = async (request: EmbeddingInput, signal: AbortSignal) => {
+    const entry = validate(request);
+    const queuedAt = performance.now();
+
+    return queue.withInferenceSlot(signal, () => execute(request, entry, signal, queuedAt));
   };
+
+  // RAG already holds the slot across retrieval and generation.
+  const embedWithinSlot = async (request: EmbeddingInput, signal: AbortSignal) =>
+    execute(request, validate(request), signal, performance.now());
+
+  return { embed, embedWithinSlot };
 };
 
-export { createEmbeddingService, findEmbedding, availableEmbedding, verifyRelease };
+export { createEmbeddingService, findEmbedding, availableEmbedding };
 export type EmbeddingService = ReturnType<typeof createEmbeddingService>;

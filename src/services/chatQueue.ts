@@ -10,6 +10,18 @@ class ChatQueue {
   private active = false;
   private waiters: { start: () => void }[] = [];
 
+  /** Keep ownership until the last write and provider cleanup have settled. */
+  async withInferenceSlot<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
+    const release = await this.acquire(signal);
+
+    try {
+      signal.throwIfAborted();
+      return await operation();
+    } finally {
+      release();
+    }
+  }
+
   /**
    * Acquires the active slot or waits for ownership to pass from its current holder.
    * @param signal Request cancellation signal.

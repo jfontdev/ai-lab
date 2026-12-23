@@ -1,3 +1,4 @@
+import { measure as sampleResources } from './shared/resourceMonitor.mjs';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -22,12 +23,7 @@ for (const name of await readdir('/sys/class/hwmon')) {
   if ((await readFile(`${path}/name`, 'utf8')).trim() === 'spd5118') dimms.push(`${path}/temp1_input`);
 }
 assert.ok(dimms.length);
-const measure = async () => {
-  const meminfo = await readFile('/proc/meminfo', 'utf8');
-  const fields = Object.fromEntries([...meminfo.matchAll(/^(\w+):\s+(\d+)/gm)].map(match => [match[1], Number(match[2]) * 1024]));
-  const temperatures = await Promise.all(dimms.map(async path => Number(await readFile(path, 'utf8'))));
-  return { ram: fields.MemAvailable, swap: fields.SwapTotal - fields.SwapFree, dimm: Math.max(...temperatures) };
-};
+const measure = () => sampleResources(dimms);
 const initial = await measure();
 assert.ok(initial.ram > 4 * 1024 ** 3 && initial.dimm < 50000);
 const controller = new AbortController();

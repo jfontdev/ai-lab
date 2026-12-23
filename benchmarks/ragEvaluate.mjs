@@ -1,3 +1,4 @@
+import { measure as sampleResources } from './shared/resourceMonitor.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -34,12 +35,7 @@ for (const sensor of sensors) {
   if ((await readFile(`${path}/name`, 'utf8')).trim() === 'spd5118') dimm.push(`${path}/temp1_input`);
 }
 assert.ok(dimm.length);
-const measure = async () => {
-  const text = await readFile('/proc/meminfo', 'utf8');
-  const fields = Object.fromEntries([...text.matchAll(/^(\w+):\s+(\d+)/gm)].map(match => [match[1], Number(match[2]) * 1024]));
-  const temperatures = await Promise.all(dimm.map(async path => Number(await readFile(path, 'utf8'))));
-  return { ram: fields.MemAvailable, swap: fields.SwapTotal - fields.SwapFree, dimm: Math.max(...temperatures) };
-};
+const measure = () => sampleResources(dimm);
 const initial = await measure();
 let minRam = initial.ram;
 let peakSwap = initial.swap;
@@ -80,10 +76,14 @@ try {
     }
   }
 
-  // Three answerable questions (Spanish, English, code) and two unrelated questions.
+  // Keep the historical case numbers stable. The final cases test unseen phrasing and missing facts.
   const questions = [corpus.queries[2], corpus.queries[4], corpus.queries[6],
     { text: '¿Cuál es el número de pasaporte de Ana?', relevant: null },
-    { text: 'What is the current weather in Tokyo?', relevant: null }];
+    { text: 'What is the current weather in Tokyo?', relevant: null },
+    { text: '¿Qué herramienta permite dos directorios de trabajo con el historial compartido?', relevant: 'd9' },
+    { text: 'How many hours does the Bearer token remain valid?', relevant: null },
+    { text: '¿Cuántos vectores contiene la colección de Qdrant?', relevant: null },
+  ];
   const selected = process.env.RAG_EVAL_CASES?.split(',').map(Number) ?? questions.map((_, index) => index);
   for (const index of selected) {
     const query = questions[index];
@@ -97,7 +97,13 @@ try {
     const answer = body.choices?.[0]?.message?.content;
     results.answers.push({ query, status: response.status, answer, usage: body.usage, error: body.error,
       abstained: answer === abstention, citedPaths: [...(answer ?? '').matchAll(/^\[S\d+\] "(d\d+\.txt)"/gm)].map(match => match[1]) });
-    console.log(JSON.stringify(results.answers.at(-1)));
+    // Reference checks do not establish that the generated claim is true.
+    const result = results.answers.at(-1);
+    result.expectedReference = response.ok && (query.relevant === null
+      ? result.abstained
+      : result.citedPaths.includes(`${query.relevant}.txt`));
+
+    console.log(JSON.stringify(result));
     assert.equal((await ps()).length, 0);
   }
 } catch (error) {

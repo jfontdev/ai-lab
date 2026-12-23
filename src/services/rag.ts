@@ -1,9 +1,10 @@
+import { collectionPrefix } from '../domain/vectorSpace.js';
 import { logEvent } from '../observability/events.js';
 import { performance } from 'node:perf_hooks';
 import type { BackendConfig } from '../config/backend.js';
 import type { ChatCompletionInput } from '../domain/openaiChat.js';
 import { estimateInput } from '../domain/capabilities.js';
-import { isProfile } from '../domain/modelCatalog.js';
+import { ragAliases } from '../domain/modelCatalog.js';
 import { isRecord } from '../domain/record.js';
 import { HttpError } from '../errors/httpError.js';
 import { createQdrantClient } from '../indexing/qdrantClient.js';
@@ -12,10 +13,7 @@ import { findEmbedding, type EmbeddingService } from './embeddings.js';
 
 const abstention = 'Insufficient information in the indexed documents. / Información insuficiente en los documentos indexados.';
 
-const ragProfile = (model: string) => {
-  const profile = model === 'rag' ? 'auto' : model.startsWith('rag-') ? model.slice(4) : '';
-  return isProfile(profile) ? profile : undefined;
-};
+const ragProfile = (model: string) => ragAliases.get(model);
 
 interface Citation {
   id: number;
@@ -108,11 +106,11 @@ const createRagService = (config: BackendConfig, embeddings: EmbeddingService) =
     const started = performance.now();
     const qdrant = await createQdrantClient(settings.url, settings.tokenFile, signal);
     const collection = await qdrant.aliasTarget(settings.alias);
-    const prefix = `${settings.alias}_v1_${model.digest}_${model.dimension}_`;
+    const prefix = collectionPrefix(settings.alias, model, model.validatedContext);
     const revision = collection?.slice(prefix.length);
 
     if (!collection?.startsWith(prefix) || !revision || !/^[a-f0-9]{64}$/.test(revision)) {
-      throw new HttpError(503, 'RAG library has no compatible published revision');
+      throw new HttpError(503, 'RAG library has no compatible published revision, reindex documents');
     }
 
     // Embedding service releases its model while the conversation retains the shared queue slot.
@@ -144,6 +142,11 @@ const createRagService = (config: BackendConfig, embeddings: EmbeddingService) =
 
 /** Publish only references actually present in the retrieved context. */
 const citeAnswer = (answer: string, citations: Citation[], truncated = false): string => {
+  // Reject malformed source markers even alongside an otherwise valid citation.
+  if (/\[S(?![1-9]\d*\])/.test(answer)) {
+    return abstention;
+  }
+
   const ids = [...new Set([...answer.matchAll(/\[S(\d+)\]/g)].map(match => Number(match[1])))];
   const referenced = ids.map(id => citations.find(source => source.id === id));
 

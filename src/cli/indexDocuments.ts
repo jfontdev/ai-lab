@@ -1,3 +1,4 @@
+import { validAlias } from '../domain/vectorSpace.js';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -26,7 +27,7 @@ const run = async (): Promise<void> => {
 
   const { root, alias } = values;
 
-  if (!root || !alias || !/^ai_lab_rag(?:_[a-z0-9]+)*$/.test(alias) || alias.length > 40) {
+  if (!root || !alias || !validAlias(alias)) {
     throw new Error('Specify an authorized root and a valid AI Lab RAG alias');
   }
 
