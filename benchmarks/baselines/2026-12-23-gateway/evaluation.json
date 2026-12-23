@@ -1,0 +1,132 @@
+{
+  "runtime": {
+    "version": "0.20.5"
+  },
+  "model": {
+    "name": "gemma4:e2b",
+    "digest": "7fbdbf8f5e45a75bb122155ed546e765b4d9c53a1285f62fd9f506baa1c5a47e",
+    "size": 7162405886,
+    "quantization": "Q4_K_M"
+  },
+  "initial": {
+    "ram": 5760020480,
+    "swap": 573022208,
+    "dimm": 41750
+  },
+  "cases": [
+    {
+      "phase": "cold",
+      "status": 200,
+      "complete": true,
+      "elapsedMs": 9684.464744,
+      "baseline": {
+        "ttft_s": 3.718114990000231,
+        "generation_tps": 23.997669700284337,
+        "prompt_tokens": 148,
+        "completion_tokens": 128
+      },
+      "inference": {
+        "event": "inference",
+        "request_id": "626527c3-98ba-41c2-85cb-a4c8765812ab",
+        "provider": "ollama",
+        "model": "gemma4:e2b",
+        "done_reason": "length",
+        "prompt_eval_count": 148,
+        "prompt_eval_cached_count": null,
+        "prompt_uncached_count": null,
+        "eval_count": 128,
+        "total_duration_s": 9.661472247,
+        "load_duration_s": 3.841307582,
+        "prompt_eval_duration_s": 0.184917787,
+        "eval_duration_s": 5.488653576,
+        "prefill_basis": "reported-count-cache-unknown",
+        "prefill_tps": 800.3556737351611,
+        "generation_tps": 23.320837838937422,
+        "ttft_first_s": 4.130058648,
+        "ttft_visible_s": 4.13005962,
+        "elapsed_s": 9.667222155,
+        "queue_s": 0.0006539150000000121,
+        "admission_s": 0.005494889999999998,
+        "request_elapsed_s": 9.67337096
+      },
+      "resources": {
+        "event": "inference_resources",
+        "request_id": "626527c3-98ba-41c2-85cb-a4c8765812ab",
+        "model": "gemma4:e2b",
+        "provider": "ollama",
+        "min_available_ram_bytes": 3955617792,
+        "min_available_vram_bytes": 18020294656,
+        "peak_gateway_rss_bytes": 98803712,
+        "resource_samples": 21
+      },
+      "residents": [
+        {
+          "name": "gemma4:e2b",
+          "size": 7716247936,
+          "size_vram": 7716247936,
+          "context_length": 4096
+        }
+      ]
+    },
+    {
+      "phase": "warm-same-prompt",
+      "status": 200,
+      "complete": true,
+      "elapsedMs": 5430.55961,
+      "baseline": {
+        "ttft_s": 0.24309909299972787,
+        "generation_tps": 24.712939070683323,
+        "prompt_tokens": 148,
+        "completion_tokens": 128
+      },
+      "inference": {
+        "event": "inference",
+        "request_id": "0750f261-5fe3-43c8-ac27-29afcf286702",
+        "provider": "ollama",
+        "model": "gemma4:e2b",
+        "done_reason": "length",
+        "prompt_eval_count": 148,
+        "prompt_eval_cached_count": null,
+        "prompt_uncached_count": null,
+        "eval_count": 128,
+        "total_duration_s": 5.420916802,
+        "load_duration_s": 0.150162494,
+        "prompt_eval_duration_s": 0.043296337,
+        "eval_duration_s": 5.183966062,
+        "prefill_basis": "reported-count-cache-unknown",
+        "prefill_tps": 3418.3030310393233,
+        "generation_tps": 24.69151967222119,
+        "ttft_first_s": 0.1993775850000002,
+        "ttft_visible_s": 0.1993791880000008,
+        "elapsed_s": 5.424068685,
+        "queue_s": 0.0001064089999999851,
+        "admission_s": 0.004017252999999983,
+        "request_elapsed_s": 5.428192347
+      },
+      "resources": {
+        "event": "inference_resources",
+        "request_id": "0750f261-5fe3-43c8-ac27-29afcf286702",
+        "model": "gemma4:e2b",
+        "provider": "ollama",
+        "min_available_ram_bytes": 3839401984,
+        "min_available_vram_bytes": 18020294656,
+        "peak_gateway_rss_bytes": 99000320,
+        "resource_samples": 12
+      },
+      "residents": [
+        {
+          "name": "gemma4:e2b",
+          "size": 7716247936,
+          "size_vram": 7716247936,
+          "context_length": 4096
+        }
+      ]
+    }
+  ],
+  "resources": {
+    "minimumRam": 3815735296,
+    "peakSwap": 691740672,
+    "peakDimm": 45750,
+    "residents": []
+  }
+}

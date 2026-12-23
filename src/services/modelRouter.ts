@@ -1,3 +1,4 @@
+import { logEvent } from '../observability/events.js';
 import type { BackendConfig } from '../config/backend.js';
 import type { ChatInput } from '../domain/chat.js';
 import type { ChatCompletionInput } from '../domain/openaiChat.js';
@@ -162,13 +163,12 @@ const routeModel = async (
       capabilityMemory(chat),
     );
 
-    console.info(JSON.stringify({
-      event: 'model_routing',
+    logEvent('model_routing', {
       requested,
       model,
       provider: 'ollama',
       policy: 'explicit',
-    }));
+    });
 
     return model;
   }
@@ -212,14 +212,13 @@ const routeModel = async (
         capabilityMemory(chat),
       );
 
-      console.info(JSON.stringify({
-        event: 'model_routing',
+      logEvent('model_routing', {
         requested,
         model,
         provider: entry.provider,
         policy: requested,
         rejected,
-      }));
+      });
 
       return model;
     } catch (error) {
@@ -238,12 +237,11 @@ const routeModel = async (
   }
 
   // No candidate passed admission. Report the attempted choices without dispatching inference.
-  console.info(JSON.stringify({
-    event: 'model_routing',
+  logEvent('model_routing', {
     requested,
     policy: requested,
     rejected,
-  }));
+  });
 
   throw lastError ?? new HttpError(404, 'No configured model candidates');
 };

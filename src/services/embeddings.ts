@@ -1,3 +1,5 @@
+import { logEvent } from '../observability/events.js';
+import { observeResources } from '../observability/resources.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import type { BackendConfig } from '../config/backend.js';
@@ -84,7 +86,9 @@ const createEmbeddingService = (
 
     const queuedAt = performance.now();
     const release = slotHeld ? undefined : await queue.acquire(signal);
+    const acquiredAt = performance.now();
     let dispatched = false;
+    let stopResources: ReturnType<typeof observeResources> | undefined;
 
     try {
       signal.throwIfAborted();
@@ -109,29 +113,38 @@ const createEmbeddingService = (
 
       const started = performance.now();
       dispatched = true;
+      stopResources = observeResources();
       const result = await provider.embed(entry, request.inputs, signal);
 
       // Log only aggregate metrics and identity.
-      console.info(JSON.stringify({
-        event: 'embedding',
+      logEvent('embedding', {
         model,
         provider: 'ollama',
         count: request.inputs.length,
-        queueAndAdmissionMs: started - queuedAt,
+        queueMs: acquiredAt - queuedAt,
+        admissionMs: started - acquiredAt,
         elapsedMs: performance.now() - started,
         promptTokens: result.promptTokens,
         loadDurationNs: result.loadDurationNs,
         totalDurationNs: result.totalDurationNs,
-      }));
+      });
 
       return { model, digest: entry.digest, runtimeVersion: entry.runtimeVersion, ...result };
     } finally {
       try {
         if (dispatched) {
+          const releaseStarted = performance.now();
           await verifyRelease(config, entry.tag);
+          logEvent('embedding_release', { model: entry.tag, elapsedMs: performance.now() - releaseStarted });
         }
       } finally {
-        release?.();
+        try {
+          if (stopResources) {
+            logEvent('embedding_resources', { model: entry.tag, provider: 'ollama', ...await stopResources() });
+          }
+        } finally {
+          release?.();
+        }
       }
     }
   };

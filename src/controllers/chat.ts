@@ -38,7 +38,7 @@ const createChatController = (
     // Retain the slot through response completion, including the final metrics and DONE events.
     release = await service.acquire(signal);
 
-    const result = await service.generate(chat, signal, enqueuedAt, {
+    const result = await service.generate(chat, signal, enqueuedAt, performance.now(), {
       onStart: () => {
         // Upstream accepted the request; it is now safe to commit SSE headers.
         res.status(200).set({

@@ -66,3 +66,6 @@ OPENAI_TEST_PYTHON=/tmp/ai-lab-openai-sdk/bin/python npm test
 ```
 
 Las pruebas usan servidores simulados en puertos loopback efímeros. Referencias de contrato: [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [Ollama Chat](https://docs.ollama.com/api/chat).
+
+
+Cada respuesta incluye una cabecera `X-Request-Id` generada por el gateway para correlacionar errores y métricas en el journal. Ver [gateway-release.md](gateway-release.md).

@@ -38,6 +38,7 @@ const createCompletionController = (
   res.once('close', onClose);
 
   let release: (() => void) | undefined;
+  let acquiredAt = enqueuedAt;
 
   try {
     // Validate before entering the inference queue and allocate shared response metadata.
@@ -47,6 +48,7 @@ const createCompletionController = (
     // Hold one slot across both RAG stages so unrelated generation cannot interleave.
     if (isRag) {
       release = await service.acquire(signal);
+      acquiredAt = performance.now();
     }
 
     const retrieval = isRag ? await rag.prepare(requested, signal) : undefined;
@@ -101,12 +103,13 @@ const createCompletionController = (
     // Ordinary chat requests acquire the slot here.
     if (!release) {
       release = await service.acquire(signal);
+      acquiredAt = performance.now();
     }
 
     // Empty retrieval abstains without loading a generative model.
     const result = retrieval && !retrieval.citations.length
       ? { done_reason: 'stop', prompt_eval_count: null, eval_count: null }
-      : await service.generate(chat, signal, enqueuedAt, {
+      : await service.generate(chat, signal, enqueuedAt, acquiredAt, {
         onStart: start,
         onText: async text => {
           if (chat.stream && !retrieval) {

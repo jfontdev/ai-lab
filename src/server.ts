@@ -1,4 +1,5 @@
 import express, { type Express } from 'express';
+import { observeRequest } from './observability/events.js';
 import { handleError } from './errors/handleError.js';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https';
@@ -20,6 +21,7 @@ import { healthRouter } from './routers/health.js';
 const createApp = (config = loadConfig(), options: AppOptions = {}): Express => {
   const app = express();
   app.disable('x-powered-by');
+  app.use(observeRequest);
 
   // Liveness is public and does not require the inference provider to be running.
   app.use(healthRouter);

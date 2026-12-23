@@ -1,0 +1,36 @@
+{
+  "initial": {
+    "ram": 5755342848,
+    "swap": 691699712,
+    "dimm": 43000
+  },
+  "cases": [
+    {
+      "model": "gemma4:e2b-llama-vulkan",
+      "status": 200,
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 8,
+        "total_tokens": 36
+      },
+      "finish": "stop"
+    },
+    {
+      "model": "gemma4:e2b",
+      "status": 200,
+      "usage": {
+        "prompt_tokens": 20,
+        "completion_tokens": 16,
+        "total_tokens": 36
+      },
+      "finish": "length"
+    }
+  ],
+  "resources": {
+    "minimumRam": 4270780416,
+    "peakSwap": 907374592,
+    "peakDimm": 44750,
+    "managed": [],
+    "ollama": []
+  }
+}

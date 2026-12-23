@@ -5,6 +5,8 @@ import type { ChatInput } from '../domain/chat.js';
 import type { NativeToolCall } from '../domain/tools.js';
 import { MAX_STRUCTURED_OUTPUT_BYTES, validateStructuredOutput } from '../domain/structuredOutput.js';
 import { HttpError } from '../errors/httpError.js';
+import { logEvent } from '../observability/events.js';
+import { observeResources } from '../observability/resources.js';
 import { metrics, type InferenceMetrics } from '../observability/metrics.js';
 import { createInferenceCoordinator } from './inferenceCoordinator.js';
 import { verifyRelease } from './embeddings.js';
@@ -36,17 +38,21 @@ const createChatService = (
     chat: ChatInput | ChatCompletionInput,
     signal: AbortSignal,
     enqueuedAt: number,
+    acquiredAt: number,
     { onStart, onText, onThinking, onToolCall }: ChatOutput,
   ): Promise<InferenceMetrics> => {
     signal.throwIfAborted();
 
     // Queue time ends once the controller has acquired the inference slot.
-    const queueSeconds = (performance.now() - enqueuedAt) / 1000;
+    const queueSeconds = (acquiredAt - enqueuedAt) / 1000;
+    // RAG has already completed embedding and retrieval while retaining the same slot.
+    const retrievalSeconds = 'messages' in chat && chat.releaseAfterGeneration
+      ? (performance.now() - acquiredAt) / 1000 : 0;
 
     // Complete provider selection and admission before dispatching work.
     const { provider, model } = await coordinator.select(chat, signal);
     const started = performance.now();
-    const admissionSeconds = (started - enqueuedAt) / 1000 - queueSeconds;
+    const admissionSeconds = (started - acquiredAt) / 1000 - retrievalSeconds;
 
     // Normalized events keep HTTP delivery and timing independent of the runtime protocol.
     let first: number | null = null;
@@ -59,6 +65,9 @@ const createChatService = (
     let structuredText = '';
     let structuredBytes = 0;
     let toolCount = 0;
+
+    const stopResources = observeResources();
+    let resources: Awaited<ReturnType<typeof stopResources>>;
 
     try {
       for await (const event of provider.generate(model, chat, signal)) {
@@ -124,33 +133,41 @@ const createChatService = (
         await onText(structuredText);
       }
     } finally {
-      if (provider.id === 'ollama' && completion?.releaseAfterGeneration) {
-        await verifyRelease(config, model);
-      }
-
-      if (provider.id === 'llama.cpp') {
-        // Use an independent deadline even after the client disconnects.
-        // Never allow the next inference to start while the managed runner remains active.
-        const cleanup = AbortSignal.timeout(30_000);
-        await provider.unload(model, cleanup);
-
-        if ((await provider.getUsage(cleanup)).residents.length) {
-          throw new HttpError(503, 'llama.cpp resources have not been released');
+      try {
+        if (provider.id === 'ollama' && completion?.releaseAfterGeneration) {
+          await verifyRelease(config, model);
         }
+
+        if (provider.id === 'llama.cpp') {
+          // Cleanup uses an independent deadline even after the client disconnects.
+          const cleanup = AbortSignal.timeout(30_000);
+          await provider.unload(model, cleanup);
+
+          if ((await provider.getUsage(cleanup)).residents.length) {
+            throw new HttpError(503, 'llama.cpp resources have not been released');
+          }
+        }
+      } finally {
+        resources = await stopResources();
+        logEvent('inference_resources', { model, provider: provider.id, ...resources });
       }
     }
 
     const finished = performance.now();
 
-    return metrics(terminal, {
+    const result = metrics(terminal, {
       model,
       first,
       visible,
       elapsed: (finished - started) / 1000,
       queue: queueSeconds,
       admission: admissionSeconds,
+      retrieval: retrievalSeconds || undefined,
       requestElapsed: (finished - enqueuedAt) / 1000,
     });
+
+    logEvent('inference', { provider: provider.id, ...result });
+    return result;
   };
 
   return {

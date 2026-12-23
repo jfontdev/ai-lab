@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, Response } from 'express';
+import { observeFailure } from '../observability/events.js';
 import { HttpError } from './httpError.js';
 import { frameSse, writeSse } from '../http/sse.js';
 import { isRecord } from '../domain/record.js';
@@ -14,6 +15,8 @@ const errorEnvelope = (status: number, message: string) => ({
 });
 
 const handleOpenaiError = async (error: unknown, res: Response, signal: AbortSignal): Promise<void> => {
+  observeFailure(error, signal);
+
   // The client may have disconnected before the provider reports its failure.
   if (res.destroyed || res.writableEnded) {
     return;

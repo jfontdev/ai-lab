@@ -1,9 +1,12 @@
 import type { Response } from 'express';
+import { observeFailure } from '../observability/events.js';
 import { HttpError } from './httpError.js';
 import { frameSse, writeSse } from '../http/sse.js';
 
 /** Sends an HTTP or SSE error according to the response and cancellation state. */
 const handleChatError = async (error: unknown, res: Response, signal: AbortSignal): Promise<void> => {
+  observeFailure(error, signal);
+
   // A disconnected or completed response cannot receive another error event.
   if (res.destroyed || res.writableEnded) {
     return;

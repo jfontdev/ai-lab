@@ -1,0 +1,66 @@
+---
+# Install only the public CA into the existing, pinned OpenWebUI container.
+- name: Require HTTPS for OpenWebUI gateway integration
+  ansible.builtin.assert:
+    that:
+      - backend_tls_enabled | bool
+      - backend_bind_host not in ['127.0.0.1', '::1']
+
+- name: Read public gateway CA checksum
+  ansible.builtin.stat:
+    path: "{{ backend_tls_ca_path }}"
+    checksum_algorithm: sha256
+  register: openwebui_gateway_ca
+
+- name: Inspect CA already installed in OpenWebUI
+  ansible.builtin.command:
+    argv: [docker, exec, open-webui, sha256sum, /usr/local/share/ca-certificates/ai-lab-gateway.crt]
+  register: openwebui_gateway_ca_existing
+  changed_when: false
+  failed_when: openwebui_gateway_ca_existing.rc not in [0, 1]
+
+- name: Inspect CA trust in the container certificate bundle
+  ansible.builtin.command:
+    argv: [docker, exec, open-webui, openssl, verify, -CAfile, /etc/ssl/certs/ca-certificates.crt, /usr/local/share/ca-certificates/ai-lab-gateway.crt]
+  register: openwebui_gateway_ca_trusted
+  changed_when: false
+  failed_when: openwebui_gateway_ca_trusted.rc not in [0, 1, 2]
+  when: openwebui_gateway_ca_existing.rc == 0
+
+- name: Install gateway CA when its fingerprint or trust changes
+  when: >-
+    openwebui_gateway_ca_existing.rc != 0 or
+    openwebui_gateway_ca_existing.stdout.split()[0] != openwebui_gateway_ca.stat.checksum or
+    openwebui_gateway_ca_trusted.rc | default(1) != 0
+  block:
+    - name: Copy public certificate into OpenWebUI
+      ansible.builtin.command:
+        argv: [docker, cp, "{{ backend_tls_ca_path }}", 'open-webui:/usr/local/share/ca-certificates/ai-lab-gateway.crt']
+
+    - name: Refresh container system certificate store
+      ansible.builtin.command:
+        argv: [docker, exec, --user, '0', open-webui, update-ca-certificates]
+
+    # The pinned OpenWebUI version creates aiohttp SSL contexts at process startup.
+    - name: Restart OpenWebUI to refresh SSL contexts
+      ansible.builtin.command:
+        argv: [docker, restart, open-webui]
+
+- name: Verify HTTPS and hostname from OpenWebUI using its Python trust store
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - open-webui
+      - python
+      - -c
+      - |
+        import ssl, sys, urllib.request
+        with urllib.request.urlopen(sys.argv[1], context=ssl.create_default_context(), timeout=5) as response:
+            assert response.status == 200
+      - "{{ backend_health_url }}"
+  register: openwebui_gateway_health
+  retries: 15
+  delay: 2
+  until: openwebui_gateway_health.rc == 0
+  changed_when: false

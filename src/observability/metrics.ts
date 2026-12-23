@@ -41,6 +41,8 @@ interface RequestTiming {
   queue: number;
   /** Model admission elapsed seconds. */
   admission?: number;
+  /** Time spent in the RAG stages before generation admission. */
+  retrieval?: number;
   /** Total handler elapsed seconds. */
   requestElapsed?: number;
 }
@@ -85,6 +87,7 @@ const metrics = (terminal: Record<string, unknown>, timing: RequestTiming) => {
     elapsed_s: timing.elapsed,
     queue_s: timing.queue,
     admission_s: timing.admission,
+    rag_pre_generation_s: timing.retrieval,
     request_elapsed_s: timing.requestElapsed,
   };
 };

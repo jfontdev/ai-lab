@@ -17,6 +17,8 @@ backend_rag_embedding_model: embeddinggemma:300m
 backend_rag_score_threshold: 0.35
 backend_rag_qdrant_url: http://127.0.0.1:6333
 backend_rag_qdrant_key_file: ''
+# Install the public gateway CA in OpenWebUI during an approved window.
+backend_openwebui_gateway_trust: false
 # Backend repository URL (public HTTPS).
 app_repo_url: https://github.com/jfontdev/ai-lab.git
 # Backend repository version/branch to deploy.

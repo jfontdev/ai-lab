@@ -53,7 +53,7 @@ Mantener el código fuente TypeScript en `src/` y el JavaScript generado por el 
 | `src/errors/` | Clases de error compartidas y manejadores de errores HTTP, SSE y Express. |
 | `src/observability/` | Métricas, tiempos de inferencia y lógica de observabilidad. |
 
-El flujo habitual es router → controlador → servicio → proveedor. Centralizar los manejadores de error en `src/errors/` y mantener las capturas locales necesarias para la recuperación y liberación de recursos cerca de la operación correspondiente.
+El flujo habitual es router → controlador → servicio → proveedor. Registrar eventos JSON correlacionados con `request_id`, métricas de generación y muestras de memoria según [docs/gateway-release.md](docs/gateway-release.md). Excluir prompts, contenido, cabeceras, credenciales y rutas de documentos de los logs. Centralizar los manejadores de error en `src/errors/` y mantener las capturas locales necesarias para la recuperación y liberación de recursos cerca de la operación correspondiente.
 
 - Usar **camelCase para todos los nombres de archivos TypeScript**, empezando con minúscula, incluidos los nuevos módulos (por ejemplo, `chatQueue.ts`, `httpError.ts` y `handleChatError.ts`).
 - Usar imports explícitos con extensión `.js` en los módulos relativos, conforme a ESM y NodeNext, aunque el archivo fuente sea `.ts`.

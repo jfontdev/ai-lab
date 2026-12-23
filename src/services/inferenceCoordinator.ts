@@ -1,3 +1,4 @@
+import { logEvent } from '../observability/events.js';
 import type { BackendConfig } from '../config/backend.js';
 import type { ModelEntry } from '../domain/modelCatalog.js';
 import type { InferenceInput, InferenceProvider, ProviderModel } from '../domain/inferenceProvider.js';
@@ -82,13 +83,12 @@ const createInferenceCoordinator = (config: BackendConfig, options: AppOptions =
 
     signal.throwIfAborted();
 
-    console.info(JSON.stringify({
-      event: 'model_routing',
+    logEvent('model_routing', {
       requested: chat.model,
       model: entry.tag,
       provider: llama.id,
       policy: 'explicit',
-    }));
+    });
 
     return { provider: llama, model: entry.tag };
   };

@@ -1,3 +1,4 @@
+import { logEvent } from '../observability/events.js';
 import { performance } from 'node:perf_hooks';
 import type { BackendConfig } from '../config/backend.js';
 import type { ChatCompletionInput } from '../domain/openaiChat.js';
@@ -115,6 +116,7 @@ const createRagService = (config: BackendConfig, embeddings: EmbeddingService) =
     }
 
     // Embedding service releases its model while the conversation retains the shared queue slot.
+    const embeddingStarted = performance.now();
     const result = await embeddings.embedWithinSlot({ model: model.id, inputs: [model.queryPrefix + query], encoding: 'float' }, signal);
     const embedded = performance.now();
     const vector = result.vectors[0];
@@ -127,14 +129,14 @@ const createRagService = (config: BackendConfig, embeddings: EmbeddingService) =
     const citations = points.map((point, index) => readCitation(point.payload, index + 1, model.digest, model.dimension, revision));
     const prepared = prepareContext({ ...chat, model: profile, releaseAfterGeneration: true }, citations, config);
 
-    console.info(JSON.stringify({
-      event: 'rag_retrieval',
+    logEvent('rag_retrieval', {
       collection,
-      embeddingMs: embedded - started,
+      embeddingMs: embedded - embeddingStarted,
+      aliasLookupMs: embeddingStarted - started,
       retrievalMs: performance.now() - embedded,
       retrieved: points.length,
       included: prepared.citations.length,
-    }));
+    });
 
     return prepared;
   },

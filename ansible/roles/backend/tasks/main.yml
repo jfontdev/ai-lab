@@ -457,3 +457,8 @@
     group: root
     mode: '0644'
   when: not ansible_check_mode
+
+
+- name: Configure OpenWebUI gateway trust
+  ansible.builtin.import_tasks: openwebuiTrust.yml
+  when: backend_openwebui_gateway_trust | bool and not ansible_check_mode
