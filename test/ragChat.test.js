@@ -55,6 +55,7 @@ const fixture = async (t, options = {}) => {
     assert.equal(residents.length, 0);
     assert.equal(body.keep_alive, '0');
     assert.equal(body.think, false);
+    assert.equal(body.tools, undefined);
     assert.match(body.messages[0].content, /token Bearer/);
     res.end(JSON.stringify({message: {content: options.answer ?? 'Usa un token Bearer [S1].'}, done: false}) + '\n' + JSON.stringify({done: true, done_reason: 'stop', message: {content: ''}}) + '\n');
   }), t);
@@ -71,8 +72,8 @@ const fixture = async (t, options = {}) => {
 
   const config = loadConfig({OLLAMA_URL: upstream, QDRANT_URL: qdrant, RAG_COLLECTION_ALIAS: 'ai_lab_rag', CHAT_QUEUE_LIMIT: '0'});
   const base = await listen(createServer(createApp(config, {getAvailableMemory: async () => 10 * 1024 ** 3, getAvailableVram: async () => 24 * 1024 ** 3})), t);
-  const complete = (stream = false) => fetch(base + '/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json'},
-    body: JSON.stringify({model: 'rag-fast', messages: [{role: 'user', content: '¿Cómo autentico?'}], stream})});
+  const complete = (stream = false, extra = {}) => fetch(base + '/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json'},
+    body: JSON.stringify({model: 'rag-fast', messages: [{role: 'user', content: '¿Cómo autentico?'}], stream, ...extra})});
   return {complete, calls, base};
 };
 
@@ -87,6 +88,37 @@ describe('Conversational RAG', () => {
     assert.deepEqual(calls.filter(call => ['embed', 'retrieve', 'generate'].includes(call)), ['embed', 'retrieve', 'generate']);
     const inventory = await (await fetch(base + '/v1/models')).json();
     assert.ok(inventory.data.some(model => model.id === 'rag-fast'));
+  });
+
+  it('accepts OpenWebUI tool definitions without forwarding them to the RAG model', async t => {
+    const {complete} = await fixture(t);
+    const tools = Array.from({length: 26}, (_, index) => ({
+      type: 'function',
+      function: {name: `builtin_${index}`},
+    }));
+
+    const response = await complete(true, {tools});
+
+    assert.equal(response.status, 200);
+    const stream = await response.text();
+    assert.match(stream, /manual.pdf/);
+    assert.ok(!stream.includes('tool_calls'));
+  });
+
+  it('rejects actual tool history before embedding the question', async t => {
+    const {complete, calls} = await fixture(t);
+    const messages = [
+      {role: 'assistant', content: null, tool_calls: [
+        {id: 'call_1', type: 'function', function: {name: 'clock', arguments: '{}'}},
+      ]},
+      {role: 'tool', tool_call_id: 'call_1', content: '12:00'},
+      {role: 'user', content: '¿Cómo autentico?'},
+    ];
+
+    const response = await complete(false, {messages});
+
+    assert.equal(response.status, 422);
+    assert.deepEqual(calls, []);
   });
 
   it('Given no relevant passages, when streaming, then abstain without generation', async t => {

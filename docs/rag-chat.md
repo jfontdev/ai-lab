@@ -17,7 +17,7 @@ La primera revisión contiene tres documentos y tres fragmentos. La CLI verifica
 
 ### Comprobación en OpenWebUI
 
-1. Actualizar los modelos y elegir `lab.rag-fast`. En Administración → Ajustes → Modelos, desactivar **Builtin Tools** solo en ese perfil y guardar. Mantener los perfiles de chat normales sin cambios.
+1. Actualizar los modelos y elegir `lab.rag-fast`. En 6.2.0, desactivar **Builtin Tools** para ese perfil en Administración → Ajustes → Modelos. Desde 6.2.1 este paso es opcional. Abrir un chat nuevo si el historial contiene llamadas anteriores.
 2. En un chat nuevo preguntar «¿Cuántas herramientas admite el gateway por petición de chat normal?». Comprobar la respuesta de 64 y la referencia a `herramientas.md`.
 3. En otro chat preguntar «¿Cuántos vectores contiene la colección de Qdrant?». Las guías no indican ese total. Debe aparecer el aviso de información insuficiente sin referencias. Las 768 dimensiones de cada vector son un dato distinto.
 
@@ -53,7 +53,7 @@ Ejemplo de petición:
 - Se fija el destino concreto del alias, comprobando namespace y [huella del espacio vectorial](rag-index.md). Se recuperan hasta cinco fragmentos por similitud coseno, se validan sus hashes, revisión y metadatos, y se ajustan al presupuesto empleado por el router. El perfil seleccionado genera la respuesta con `keep_alive=0` y `think=false` para reservar la salida a la respuesta visible.
 - Las referencias `[S1]` se resuelven a rutas relativas, página, sección y rango de líneas reales. El gateway añade una lista de fuentes a la respuesta visible. El modelo debe citar las afirmaciones y abstenerse si carece de evidencia. Las respuestas sin referencias, truncadas o con identificadores desconocidos se sustituyen por un mensaje de abstención. Si no hay fragmentos útiles se omite la generación.
 - Tanto JSON como SSE publican la respuesta RAG después de validar todas las referencias. El protocolo SSE conserva la cabecera de rol, el contenido validado y `[DONE]`. El contenido se entrega en un bloque para impedir que el cliente reciba referencias inventadas antes de verificarlas.
-- Se admiten conversaciones de texto. Visión, herramientas, razonamiento explícito y formatos estructurados se rechazan para los alias RAG. El sistema instruye al modelo para interpretar los fragmentos como datos. La comprobación de identificadores y hashes garantiza la procedencia de las citas; la relevancia semántica y la resistencia a instrucciones maliciosas dependen también del modelo generativo.
+- Se admiten conversaciones de texto. Las definiciones de herramientas que OpenWebUI adjunta automáticamente pasan la validación común y cuentan para el límite de bytes. El gateway las retira antes de generar la respuesta documental. Las llamadas, sus resultados, las imágenes, el razonamiento explícito y los formatos estructurados siguen excluidos de RAG. El sistema instruye al modelo para interpretar los fragmentos como datos. La comprobación de identificadores y hashes garantiza la procedencia de las citas; la relevancia semántica y la resistencia a instrucciones maliciosas dependen también del modelo generativo.
 
 ### Límites de la abstención
 

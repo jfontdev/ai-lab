@@ -109,9 +109,9 @@ const createRagService = (config: BackendConfig, embeddings: EmbeddingService) =
       throw new HttpError(404, 'RAG library is not configured');
     }
 
-    if (chat.tools.length || chat.responseFormat || chat.think === true || chat.messages.some(message =>
+    if (chat.responseFormat || chat.think === true || chat.messages.some(message =>
       message.images?.length || message.tool_calls?.length || message.role === 'tool' || message.reasoning_content)) {
-      throw new HttpError(422, 'RAG supports text conversations only');
+      throw new HttpError(422, 'RAG requires plain text. Start a new chat without images, tool history, reasoning or structured output');
     }
 
     const latest = chat.messages.findLast(message => message.role === 'user');
@@ -151,8 +151,17 @@ const createRagService = (config: BackendConfig, embeddings: EmbeddingService) =
 
     const points = await qdrant.search(collection, vector, settings.threshold);
     const citations = points.map((point, index) => readCitation(point.payload, index + 1, model.digest, model.dimension, revision));
-    // Keep the output budget for the cited answer when clients omit the thinking flag.
-    const prepared = prepareContext({ ...chat, model: profile, think: false, releaseAfterGeneration: true }, citations, config);
+
+    // OpenWebUI can advertise tools even for a plain text question. Never expose
+    // them to the model alongside untrusted passages or spend context on them.
+    const prepared = prepareContext({
+      ...chat,
+      model: profile,
+      tools: [],
+      toolChoice: 'none',
+      think: false,
+      releaseAfterGeneration: true,
+    }, citations, config);
 
     logEvent('rag_retrieval', {
       collection,
