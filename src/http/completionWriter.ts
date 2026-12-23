@@ -12,7 +12,7 @@ export const completionWriter = (res: Response, chat: ChatCompletionInput, signa
   const id = `chatcmpl-${randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
 
-  // Every SSE chunk reuses the completion ID and the selected model.
+  /** Frame one SSE event with stable completion metadata and await socket backpressure. */
   const chunk = async (choices: object[], usage?: object | null) => {
     await writeSse(res, JSON.stringify({
       id,
@@ -29,7 +29,7 @@ export const completionWriter = (res: Response, chat: ChatCompletionInput, signa
   let reasoning = '';
   const toolCalls: ToolCall[] = [];
 
-  // Announce the selected model and start SSE delivery.
+  /** Record the resolved model and announce the assistant role only for streaming responses. */
   const start = async (resolved: string) => {
     model = resolved;
 
@@ -107,6 +107,7 @@ export const completionWriter = (res: Response, chat: ChatCompletionInput, signa
     },
   };
 
+  /** Deliver the final usage and finish reason as a JSON response or terminal SSE frames followed by [DONE]. */
   const finish = async (result: Awaited<ReturnType<typeof completeChat>>) => {
     // Convert the provider's final reason and native token counters into OpenAI usage.
     const finish_reason = result.done_reason === 'tool_calls'

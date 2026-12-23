@@ -15,11 +15,13 @@ export interface EmbeddingProvider {
   embed(model: EmbeddingModel, inputs: string[], signal: AbortSignal): Promise<EmbeddingResult>;
 }
 
+/** Preserve a measured zero while representing missing or invalid usage counters as null. */
 const counter = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 /** Request native vectors without truncating inputs or retaining the runner. */
 const createEmbeddingProvider = (config: BackendConfig): EmbeddingProvider => ({
+  /** Submit the batch without truncation and validate its vectors before returning native token and timing counters. */
   async embed(model, inputs, signal) {
     const response = await checkedFetch(config, '/api/embed', signal, {
       method: 'POST',

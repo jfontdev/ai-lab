@@ -9,6 +9,20 @@ import { createQdrantClient } from '../indexing/qdrantClient.js';
 import { indexCorpus } from '../indexing/indexer.js';
 import { withIndexLock } from '../indexing/indexLock.js';
 
+/**
+ * Publish an authorized directory as a searchable RAG library, or print usage for --help.
+ *
+ * Locks the alias before scanning and checks --root against RAG_ALLOWED_ROOTS.
+ * The embedding model comes from --model, then RAG_EMBEDDING_MODEL, then the catalog default.
+ * Only a verified revision can replace the alias. Interrupted runs can reuse verified points.
+ *
+ * @returns Resolves after printing help or a JSON summary without document contents.
+ * @throws If arguments, credentials or paths are invalid, the lock is busy, or indexing fails.
+ * The CLI reports the failure on stderr and sets exit code 1.
+ *
+ * @example
+ * RAG_ALLOWED_ROOTS='["/srv/manuals"]' npm run index:documents -- --root /srv/manuals --alias ai_lab_rag_manuals
+ */
 const run = async (): Promise<void> => {
   const { values } = parseArgs({
     options: {
@@ -39,6 +53,8 @@ const run = async (): Promise<void> => {
 
   // Cancellation leaves confirmed points available for a subsequent run.
   const controller = new AbortController();
+
+  /** Cancel outstanding HTTP work on SIGINT or SIGTERM without deleting the staged collection. */
   const onSignal = () => controller.abort(new Error('Indexing cancelled'));
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);

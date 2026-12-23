@@ -64,6 +64,13 @@ const compileSchema = (schema: unknown): ValidateFunction => {
   }
 };
 
+/**
+ * Translate OpenAI response_format into a provider format and an output validator.
+ *
+ * @param value Untrusted request field, including an omitted or explicit text format.
+ * @returns Undefined for plain text, or the validation contract for JSON generation.
+ * @throws HTTP 400 for malformed formats or schemas that cannot be safely compiled.
+ */
 const parseResponseFormat = (value: unknown): StructuredOutput | undefined => {
   if (value === undefined) {
     return undefined;

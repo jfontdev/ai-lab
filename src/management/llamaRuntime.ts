@@ -69,7 +69,14 @@ const stopChild = async (child: ChildProcess, exited: Promise<void>): Promise<vo
   await exited;
 };
 
-/** Start the benchmarked GPU runtime with an ephemeral private API key. */
+/**
+ * Build a launcher for a single verified llama.cpp process on loopback.
+ *
+ * @param config Administrator-approved binary, device, model settings and startup deadline.
+ * @param beforeSpawn Recheck live resource availability immediately before starting the child.
+ * @returns A launcher that checks the artifact, runtime and GPU, creates a private key for
+ * the process and waits for readiness. Startup failures trigger child cleanup.
+ */
 const createLlamaRuntime = (config: LlamaManagerConfig, beforeSpawn: (model: ManagedModel, signal: AbortSignal) => Promise<void>): StartLlama => async (model, signal) => {
   // Avoid inheriting runtime overrides from a development shell.
   const env = Object.fromEntries(Object.entries(process.env)
@@ -125,6 +132,8 @@ const createLlamaRuntime = (config: LlamaManagerConfig, beforeSpawn: (model: Man
   });
 
   let stopPromise: Promise<void> | undefined;
+
+  /** Share one shutdown promise between cancellation and normal cleanup to avoid signalling the child twice. */
   const stop = () => stopPromise ??= stopChild(child, exited);
 
   try {

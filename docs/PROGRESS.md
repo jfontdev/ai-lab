@@ -796,3 +796,7 @@ Segundo intento con --verify-only. HTTPS, Bearer e inventario correctos. La guar
 ### 2026-12-23 UTC · Cierre de 5.9
 
 El último --verify-only confirmó HTTPS, Bearer, inventario y residencia completa de gemma4:e2b en GPU con las protecciones originales. El journal registró POST /v1/chat/completions HTTP 200, finalización stop, 14 tokens de entrada y 2 de salida, carga de 3,145 s, primer token a los 3,298 s y respuesta en 3,348 s. Mínimo de RAM disponible muestreado de 4286767104 bytes. Systemd mantiene 54c67e9 activo con cero reinicios. Se conserva 5.8 para recuperación. RAG sigue deshabilitado y se mantiene documentado el caso de abstención pendiente.
+
+### 2026-12-23 UTC · Documentación TypeScript
+
+En feat/maintenance-5.9 se amplió el JSDoc de 32 archivos de src, incluidos el comando de indexación, la cola compartida, la recuperación documental y los proveedores. La comparación con HEAD mediante el parser TypeScript sin comentarios confirmó código equivalente. npm run typecheck y npm test con OPENAI_TEST_PYTHON pasaron las 96 pruebas.

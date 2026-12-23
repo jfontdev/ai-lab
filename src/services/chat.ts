@@ -33,7 +33,19 @@ const createChatService = (
   // The application also shares this queue with the embedding service.
   const coordinator = createInferenceCoordinator(config, { getAvailableMemory, getAvailableVram });
 
-  /** Runs admitted inference and reports output through transport-independent callbacks. */
+  /**
+   * Run inference inside a slot already owned by the caller.
+   *
+   * Await output callbacks to propagate backpressure. Validate structured responses and
+   * tool calls before forwarding them, then finish provider cleanup before returning.
+   *
+   * @param chat Parsed request, optionally augmented with retrieved passages.
+   * @param signal Request deadline and client cancellation signal.
+   * @param enqueuedAt Monotonic request start in milliseconds, used to measure queue delay.
+   * @param acquiredAt Monotonic slot acquisition time, before any retrieval work.
+   * @returns Timing and token metrics from the completed generation.
+   * @throws If admission, generation, validation, delivery or required resource release fails.
+   */
   const generate = async (
     chat: ChatInput | ChatCompletionInput,
     signal: AbortSignal,

@@ -8,6 +8,7 @@ const observeResources = () => {
   let samples = 0;
   let pending: Promise<void> | undefined;
 
+  /** Update memory extrema independently so an unavailable GPU counter does not discard the RAM sample. */
   const sample = async () => {
     const [ram, vram] = await Promise.allSettled([availableMemory(), availableVram()]);
 
@@ -24,6 +25,7 @@ const observeResources = () => {
   };
 
   // Avoid overlapping sysfs reads on a busy host and never fail inference for telemetry.
+  /** Start a sample only after the previous asynchronous read settles, keeping at most one read in flight. */
   const tick = () => {
     if (!pending) {
       pending = sample().finally(() => { pending = undefined; });

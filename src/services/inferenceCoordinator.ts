@@ -9,6 +9,7 @@ import { availableMemory, availableVram, modelName } from '../providers/ollama.j
 import { checkCapabilities, findEntry, routeModel } from './modelRouter.js';
 import type { AppOptions } from './chat.js';
 
+/** Compare the catalog policy and the manager's actual artifact, device, context and runtime before admission. */
 const eligibleLlama = (
   config: BackendConfig,
   entry: ModelEntry,
@@ -39,6 +40,14 @@ const createInferenceCoordinator = (config: BackendConfig, options: AppOptions =
   const ollama = createOllamaProvider(config);
   const llama = config.llamaManager ? createLlamaCppProvider(config.llamaManager) : null;
 
+  /**
+   * Resolve the requested model and check provider eligibility while holding the inference slot.
+   *
+   * @param chat Validated request containing a model identifier or routing profile.
+   * @param signal Cancels inventory and resource checks.
+   * @returns The provider and concrete model name to use for generation.
+   * @throws If policy, artifact identity, residency or memory limits prevent admission.
+   */
   const select = async (
     chat: InferenceInput,
     signal: AbortSignal,

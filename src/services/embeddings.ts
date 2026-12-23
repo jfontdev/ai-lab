@@ -12,9 +12,11 @@ import { createLlamaCppProvider } from '../providers/llamaCppProvider.js';
 import type { ChatQueue } from './chatQueue.js';
 import type { AppOptions } from './chat.js';
 
+/** Resolve a public embedding ID or canonical Ollama tag without checking runtime availability. */
 const findEmbedding = (config: BackendConfig, requested: string): EmbeddingModel | undefined =>
   config.embeddingModels.find(entry => entry.id === requested || modelName(entry.tag) === modelName(requested));
 
+/** Check that the enabled catalog entry matches both the installed artifact and the validated runtime. */
 const availableEmbedding = (config: BackendConfig, entry: EmbeddingModel, models: OllamaModel[], version: string): boolean => {
   if (!entry.enabled || !entry.compatible || entry.runtimeVersion !== version) {
     return false;
@@ -41,6 +43,7 @@ const createEmbeddingService = (
   const provider = createEmbeddingProvider(config);
   const llama = config.llamaManager ? createLlamaCppProvider(config.llamaManager) : null;
 
+  /** Resolve the model and reject incompatible dimensions or oversized inputs before dispatch. */
   const validate = (request: EmbeddingInput) => {
     const entry = findEmbedding(config, request.model);
 
@@ -60,6 +63,15 @@ const createEmbeddingService = (
     return entry;
   };
 
+  /**
+   * Run one validated batch under an existing slot and verify runner release even after cancellation.
+   *
+   * @param request Inputs in client order, already checked against the context limit.
+   * @param entry Catalog identity selected during validation.
+   * @param signal Cancels admission and inference. Cleanup has its own deadline.
+   * @param queuedAt Monotonic start in milliseconds for the queue metric.
+   * @returns Validated vectors, usage and the identity needed to check the indexing batch.
+   */
   const execute = async (request: EmbeddingInput, entry: EmbeddingModel, signal: AbortSignal, queuedAt: number) => {
     const acquiredAt = performance.now();
     let dispatched = false;
@@ -120,6 +132,7 @@ const createEmbeddingService = (
     }
   };
 
+  /** Validate a standalone embeddings request before joining the inference queue. */
   const embed = async (request: EmbeddingInput, signal: AbortSignal) => {
     const entry = validate(request);
     const queuedAt = performance.now();
@@ -127,7 +140,7 @@ const createEmbeddingService = (
     return queue.withInferenceSlot(signal, () => execute(request, entry, signal, queuedAt));
   };
 
-  // RAG already holds the slot across retrieval and generation.
+  /** Run the embedding stage of RAG without queuing behind the caller's own inference slot. */
   const embedWithinSlot = async (request: EmbeddingInput, signal: AbortSignal) =>
     execute(request, validate(request), signal, performance.now());
 

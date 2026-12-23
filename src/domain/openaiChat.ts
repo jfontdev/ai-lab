@@ -33,7 +33,14 @@ const supported = new Set([
   'tools', 'tool_choice', 'parallel_tool_calls', 'response_format', 'think', 'reasoning_effort',
 ]);
 
-/** Validate the Chat Completions contract before admission. */
+/**
+ * Validate the OpenAI Chat Completions body before it can enter the inference queue.
+ *
+ * @param body Untrusted JSON from the request parser.
+ * @param config Gateway defaults and limits applied to the conversation.
+ * @returns Normalized messages, generation options and output requirements for routing.
+ * @throws If the request is malformed or asks for unsupported combinations of features.
+ */
 const parseCompletion = (body: unknown, config: BackendConfig): ChatCompletionInput => {
   // Reject unsupported fields explicitly so clients can detect incompatible features.
   if (!isRecord(body)) {

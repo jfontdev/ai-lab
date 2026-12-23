@@ -12,7 +12,15 @@ export interface EmbeddingIdentity {
   runtimeVersion: string;
 }
 
-/** Use the running gateway so indexing participates in its shared inference queue. */
+/**
+ * Use the gateway's shared inference queue for every indexing batch.
+ *
+ * @param url OpenAI-compatible API base, including /v1/. Plain HTTP requires loopback.
+ * @param tokenFile Path to the Bearer credential, required for remote gateways.
+ * @param signal Cancels inventory and embedding requests for this run.
+ * @returns A client that resolves model identity and checks each batch against it.
+ * @throws If the endpoint or credentials are unsafe or unreadable.
+ */
 const createGatewayClient = async (url: string, tokenFile: string | undefined, signal: AbortSignal) => {
   const base = new URL(url.endsWith('/') ? url : url + '/');
   const loopback = ['127.0.0.1', '[::1]', 'localhost'].includes(base.hostname);
@@ -28,6 +36,7 @@ const createGatewayClient = async (url: string, tokenFile: string | undefined, s
     throw new Error('A valid gateway credential is required');
   }
 
+  /** Read model metadata with GET or submit a JSON batch with POST. Callers validate the response shape. */
   const request = async (path: string, body?: object): Promise<unknown> => {
     const response = await fetch(new URL(path, base), {
       signal: AbortSignal.any([signal, AbortSignal.timeout(300_000)]),
@@ -49,6 +58,7 @@ const createGatewayClient = async (url: string, tokenFile: string | undefined, s
     return response.json();
   };
 
+  /** Resolve the advertised model, prefixes and runtime before computing the collection revision. */
   const identity = async (model: string): Promise<EmbeddingIdentity> => {
     const data = await request(`models/${encodeURIComponent(model)}`);
 
@@ -79,6 +89,12 @@ const createGatewayClient = async (url: string, tokenFile: string | undefined, s
     };
   };
 
+  /**
+   * Embed already-prefixed inputs using the identity pinned at the start of the run.
+   *
+   * @returns One vector per input in the original order.
+   * @throws If runtime, digest, batch size, indices or vector contents disagree with the request.
+   */
   const embed = async (model: EmbeddingIdentity, inputs: string[]): Promise<number[][]> => {
     const data = await request('embeddings', {
       model: model.id,

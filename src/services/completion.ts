@@ -2,7 +2,20 @@ import type { ChatCompletionInput } from '../domain/openaiChat.js';
 import type { ChatOutput, ChatService } from './chat.js';
 import { ragProfile, citeAnswer, abstention, type RagService } from './rag.js';
 
-/** Run both retrieval and generation inside the caller's single inference slot. */
+/**
+ * Run a completion while the caller owns the shared inference slot.
+ *
+ * Ordinary chat forwards deltas immediately. RAG first retrieves evidence, skips generation
+ * when no passages fit and buffers generated text until source markers have been checked.
+ *
+ * @param service Generation service bound to the current inference queue.
+ * @param rag Retrieval service sharing the same slot for query embeddings.
+ * @param chat Parsed conversation with the original client-facing model ID.
+ * @param signal Request lifetime shared by retrieval and generation.
+ * @param enqueuedAt Monotonic start time in milliseconds, before waiting for admission.
+ * @param output Delivery callbacks that must settle before the caller finishes the response.
+ * @returns Completion metrics, or a stop result with unknown token counts for an empty retrieval.
+ */
 export const completeChat = async (
   service: ChatService,
   rag: RagService,

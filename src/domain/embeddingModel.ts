@@ -21,11 +21,15 @@ export interface EmbeddingModel {
   compatible: boolean;
 }
 
+/** Reject fractional, zero or unsafe counts in the embedding model configuration. */
 const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+
+/** Require a nonblank string without changing the original catalog value. */
 const text = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 
+/** Validate a catalog record, including vector dimensions, benchmark data and reserved names. */
 const isEmbeddingModel = (value: unknown): value is EmbeddingModel => {
   if (!isRecord(value) || !text(value.id) || !text(value.tag)
       || /\s/.test(value.id) || /\s/.test(value.tag) || isReservedModel(value.id) || isReservedModel(value.tag)

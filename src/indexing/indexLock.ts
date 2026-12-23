@@ -4,7 +4,18 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 
-/** Hold an OS lock across indexing; the kernel releases it on process exit. */
+/**
+ * Serialize local writers for one alias using a nonblocking file lock.
+ *
+ * All writers must share the same state directory. Closing the descriptor releases
+ * the lock on success or failure, and the kernel closes it if the process exits.
+ *
+ * @param directory Operator-owned state directory outside the corpus.
+ * @param alias Library name used to derive the lock filename.
+ * @param operation Work to await while holding the lock, including alias activation.
+ * @returns The result of the protected operation.
+ * @throws If the directory is unsafe, locking fails, or the operation rejects.
+ */
 const withIndexLock = async <T>(directory: string, alias: string, operation: () => Promise<T>): Promise<T> => {
   if (!validAlias(alias)) {
     throw new Error('Invalid ingestion alias');

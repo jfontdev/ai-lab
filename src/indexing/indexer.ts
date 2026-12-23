@@ -23,6 +23,7 @@ const corpusRevision = (model: EmbeddingIdentity, chunks: DocumentChunk[]): stri
     chunks: chunks.map(chunk => [chunk.id, chunk.documentHash, chunk.contentHash, chunk.source]),
   }));
 
+/** Persist the source, text and embedding provenance needed for resumable writes and citations. */
 const payloadFor = (chunk: DocumentChunk, model: EmbeddingIdentity, revision: string): Record<string, unknown> => ({
   text: chunk.text,
   contentHash: chunk.contentHash,
@@ -47,6 +48,14 @@ const canonicalJson = (value: unknown): string => {
   return JSON.stringify(value);
 };
 
+/**
+ * Check stored points against the current batch before treating them as reusable.
+ *
+ * @param expected Point IDs and canonical payloads derived from the corpus.
+ * @param actual Points returned by Qdrant, which may omit IDs not written yet.
+ * @returns Verified IDs so the caller can embed only missing chunks.
+ * @throws If point identity, metadata or vector validation fails.
+ */
 const verifyPoints = (expected: Map<string, Record<string, unknown>>, actual: StoredPoint[]): Set<string> => {
   const found = new Set<string>();
 
@@ -78,7 +87,16 @@ interface IndexOptions {
   signal: AbortSignal;
 }
 
-/** Resume a deterministic collection and publish it only after every point is verified. */
+/**
+ * Stage a deterministic revision, verify every batch and publish it through the library alias.
+ *
+ * Run under withIndexLock. Retries reuse verified points and write missing ones. The final
+ * count and model identity checks precede activation. Previous collections remain available.
+ *
+ * @returns Published collection, model identity, revision and insertion and reuse counts.
+ * @throws On cancellation, incompatible data, incomplete writes or failed alias verification.
+ * If the activation response is lost, inspect the alias before assuming which revision is live.
+ */
 const indexCorpus = async ({ alias, model, chunks, gateway, qdrant, signal }: IndexOptions) => {
   if (!validAlias(alias) || !chunks.length) {
     throw new Error('Invalid ingestion alias or empty corpus');

@@ -29,6 +29,7 @@ const createLlamaManagerApp = (config: LlamaManagerConfig, startOverride?: Start
 
   // Direct Ollama administration must keep the runtime empty before starting llama.cpp.
   // This guard is repeated immediately before the child process is spawned.
+  /** Reject a launch if Ollama still owns a model or the host lacks the configured RAM or VRAM headroom. */
   const checkResources = async (model: ManagedModel, signal: AbortSignal) => {
     const residents = await listModels(backend, '/api/ps', signal);
 
@@ -84,6 +85,7 @@ const createLlamaManagerApp = (config: LlamaManagerConfig, startOverride?: Start
     const controller = new AbortController();
     const { signal } = controller;
 
+    /** Cancel the managed request if the gateway disconnects before the response finishes. */
     const onClose = () => {
       if (!res.writableFinished) {
         controller.abort();

@@ -49,6 +49,7 @@ interface TextUnit {
   line: number;
 }
 
+/** Hash the supplied bytes or UTF-8 text as lowercase hex for revision and integrity checks. */
 const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
 
 /** Derive a stable Qdrant-compatible UUID from chunk identity. */
@@ -59,6 +60,7 @@ const pointId = (identity: string): string => {
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-${variant}${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 };
 
+/** Check lexical containment, including equality. Resolve symlinks before calling this helper. */
 const contained = (directory: string, candidate: string): boolean => {
   const path = relative(directory, candidate);
 
@@ -218,7 +220,16 @@ const textUnits = (segment: Segment): TextUnit[] => {
   return units;
 };
 
-/** Chunk each section independently, carrying complete trailing lines when they fit. */
+/**
+ * Split one document into byte-bounded windows within each section or page.
+ * Carry trailing lines forward when they fit so nearby context survives chunk boundaries.
+ *
+ * @param path Corpus-relative path retained for citations.
+ * @param documentHash Digest of the source document before text extraction.
+ * @param text Extracted text, including page separators for PDFs.
+ * @param extension File suffix used to select section and page boundaries.
+ * @returns Chunks in reading order with stable IDs and source locations.
+ */
 const chunkDocument = (path: string, documentHash: string, text: string, extension: string): DocumentChunk[] => {
   const chunks: DocumentChunk[] = [];
 
@@ -226,6 +237,7 @@ const chunkDocument = (path: string, documentHash: string, text: string, extensi
     let current: TextUnit[] = [];
     let bytes = 0;
 
+    /** Append the current window with its source coordinates and deterministic point ID. */
     const emit = () => {
       const content = current.map(unit => unit.text).join('');
       const first = current[0];
@@ -287,7 +299,15 @@ const chunkDocument = (path: string, documentHash: string, text: string, extensi
   return chunks;
 };
 
-/** Ingest only visible, explicitly authorized local files, without symlink traversal. */
+/**
+ * Build an in-memory snapshot of authorized visible files without following symlinks.
+ *
+ * @param root Directory to resolve and check before traversing its contents.
+ * @param allowedRoots Operator-approved directories that constrain the scan.
+ * @param enabledCode Permitted code suffixes in addition to Markdown, text and PDF.
+ * @returns Extracted document count, ordered chunks and the count excluded by secret detection.
+ * @throws If authorization, extraction or size checks fail, or no usable documents remain.
+ */
 const collectCorpus = async (root: string, allowedRoots: string[], enabledCode: string[] = [...codeExtensions]) => {
   const directory = await resolveCorpusRoot(root, allowedRoots);
   const extensions = new Set([...textExtensions, ...enabledCode]);
@@ -301,6 +321,7 @@ const collectCorpus = async (root: string, allowedRoots: string[], enabledCode: 
   let skippedSecrets = 0;
   let corpusBytes = 0;
 
+  /** Visit eligible files recursively and accumulate chunks under the shared corpus budgets. */
   const walk = async (parent: string): Promise<void> => {
     const entries = await readdir(parent, { withFileTypes: true });
 

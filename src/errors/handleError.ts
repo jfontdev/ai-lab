@@ -1,6 +1,9 @@
 import type { ErrorRequestHandler } from 'express';
 
-// Normalize input parser errors and avoid exposing internal exception details.
+/**
+ * Normalize Express parser failures for legacy routes without exposing exception details.
+ * Preserve 400 and 413, mask other errors as 500 and delegate if headers were already sent.
+ */
 const handleError: ErrorRequestHandler = (error: unknown, req, res, next) => {
   if (res.headersSent) {
     return next(error);

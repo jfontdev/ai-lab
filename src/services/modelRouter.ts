@@ -21,6 +21,7 @@ type InferenceInput = ChatInput | ChatCompletionInput;
 const findEntryByTag = (config: BackendConfig, tag: string): ModelEntry | undefined =>
   config.catalog.models.find(entry => modelName(entry.tag) === modelName(tag));
 
+/** Prefer an exact public ID, falling back to the provider's canonical tag. */
 const findEntry = (config: BackendConfig, requested: string): ModelEntry | undefined =>
   config.catalog.models.find(entry => entry.id === requested) ?? findEntryByTag(config, requested);
 
@@ -73,6 +74,7 @@ const checkCapabilities = (config: BackendConfig, entry: ModelEntry, chat?: Infe
   }
 };
 
+/** Reject a runtime change until the model's compatibility and benchmarks have been revalidated. */
 const checkRuntime = (entry: ModelEntry, version: string): void => {
   // A runtime upgrade requires revalidation of the benchmark and compatibility evidence.
   if (entry.runtimeVersion !== version) {
@@ -80,6 +82,7 @@ const checkRuntime = (entry: ModelEntry, version: string): void => {
   }
 };
 
+/** Check whether the installed model satisfies the catalog and runtime requirements for discovery. */
 const availableEntry = (config: BackendConfig, entry: ModelEntry, models: OllamaModel[], version: string): boolean => {
   try {
     checkCapabilities(config, entry);
@@ -101,11 +104,12 @@ const availableEntry = (config: BackendConfig, entry: ModelEntry, models: Ollama
 const autoOrder = (entries: ModelEntry[], residents: OllamaModel[], chat: InferenceInput): ModelEntry[] => {
   const tokens = 'messages' in chat ? chat.options.num_predict ?? 256 : 256;
 
-  // Reuse a resident model only if its digest still matches the pinned artifact.
+  /** Treat a model as warm only when both the normalized tag and artifact digest match. */
   const isResident = (entry: ModelEntry) => residents.some(model =>
     modelName(model.name) === modelName(entry.tag) && model.digest === entry.digest,
   );
 
+  /** Estimate time to first token plus generation time for the requested token budget. */
   const estimatedSeconds = (entry: ModelEntry) => {
     const ttft = isResident(entry)
       ? entry.benchmark.warmTtftSeconds
@@ -114,6 +118,7 @@ const autoOrder = (entries: ModelEntry[], residents: OllamaModel[], chat: Infere
     return ttft + tokens / entry.benchmark.generationTps;
   };
 
+  /** Convert benchmark passes into a fraction for breaking ties between similarly fast candidates. */
   const quality = (entry: ModelEntry) =>
     entry.benchmark.qualityPassed / entry.benchmark.qualityTotal;
 
@@ -125,7 +130,15 @@ const autoOrder = (entries: ModelEntry[], residents: OllamaModel[], chat: Infere
   );
 };
 
-/** Route and admit while the caller holds the shared inference slot. */
+/**
+ * Resolve and admit an Ollama model while holding the shared inference slot.
+ *
+ * @param config Catalog, resource limits and allowed model policy.
+ * @param chat Request whose model field selects a concrete tag or a routing profile.
+ * @param signal Cancels inventory and admission requests.
+ * @returns The admitted provider tag to pass to generation.
+ * @throws If the requested model is ineligible or no profile candidate passes admission.
+ */
 const routeModel = async (
   config: BackendConfig,
   chat: InferenceInput,

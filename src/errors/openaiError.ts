@@ -14,6 +14,16 @@ const errorEnvelope = (status: number, message: string) => ({
   },
 });
 
+/**
+ * Report a failure using the response format still available to the client.
+ *
+ * Before headers, send an HTTP error envelope. After SSE starts, send a final error
+ * frame when possible. A stalled or disconnected client must not delay cleanup.
+ *
+ * @param error Failure from parsing, admission, inference or response delivery.
+ * @param res Response that may already be streaming.
+ * @param signal Request lifetime. Its abort reason takes precedence over upstream errors.
+ */
 const handleOpenaiError = async (error: unknown, res: Response, signal: AbortSignal): Promise<void> => {
   observeFailure(error, signal);
 

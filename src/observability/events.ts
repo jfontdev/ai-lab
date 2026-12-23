@@ -40,14 +40,19 @@ const observeRequest: RequestHandler = (req, res, next) => {
   res.setHeader('X-Request-Id', context.id);
 
   // Close without finish indicates a disconnected client, even before authentication.
+  /** Record the completed response once and ignore the subsequent socket close. */
   const finish = () => {
     res.removeListener('close', close);
     report(false);
   };
+
+  /** Account for a disconnected client even when Express never emits finish. */
   const close = () => {
     res.removeListener('finish', finish);
     report(!res.writableFinished);
   };
+
+  /** Prefer the recorded application failure over the HTTP status already committed by a stream. */
   const report = (cancelled: boolean) => {
     const status = context.failure ?? (cancelled ? 499 : res.statusCode);
 

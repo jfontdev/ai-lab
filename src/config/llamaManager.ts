@@ -24,12 +24,15 @@ export interface LlamaManagerConfig {
   token: string;
 }
 
+/** Require positive safe integers for byte counts and other discrete resource limits. */
 const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 
+/** Reject relative artifact paths whose meaning would depend on the service working directory. */
 const absolutePath = (value: unknown): value is string =>
   typeof value === 'string' && isAbsolute(value);
 
+/** Check the configured weight path, digest format and memory estimates before opening any artifact. */
 const isManagedModel = (value: unknown): value is ManagedModel => {
   if (!isRecord(value)) {
     return false;

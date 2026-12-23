@@ -5,6 +5,7 @@ import { isRecord } from '../domain/record.js';
 import { HttpError } from '../errors/httpError.js';
 import { readSse } from '../http/readSse.js';
 
+/** Authenticate a manager request and map unexpected upstream failures to a client-safe HTTP 502. */
 const managerFetch = async (
   config: NonNullable<BackendConfig['llamaManager']>,
   path: string,
@@ -48,6 +49,7 @@ const createLlamaCppProvider = (config: NonNullable<BackendConfig['llamaManager'
   return {
     id: 'llama.cpp',
 
+    /** Read the manager inventory and reject malformed entries before routing can use them. */
     async listModels(signal): Promise<ProviderModel[]> {
       const data: unknown = await (await managerFetch(config, '/models', signal)).json();
 
@@ -59,6 +61,7 @@ const createLlamaCppProvider = (config: NonNullable<BackendConfig['llamaManager'
       return data.models;
     },
 
+    /** Read manager residency information for the shared inference admission check. */
     async getUsage(signal): Promise<ResourceUsage> {
       const data: unknown = await (await managerFetch(config, '/usage', signal)).json();
 
@@ -69,6 +72,15 @@ const createLlamaCppProvider = (config: NonNullable<BackendConfig['llamaManager'
       return { residents: data.residents };
     },
 
+    /**
+     * Translate manager SSE deltas into gateway events for a single tracked operation.
+     *
+     * @param model Managed model selected by admission.
+     * @param chat Legacy prompt or conversation to forward to the manager.
+     * @param signal Cancels the upstream request when the caller leaves or times out.
+     * @yields Incremental output and a terminal event with the available usage metrics.
+     * @throws HTTP 502 for malformed events or a stream that ends before completion.
+     */
     async *generate(model, chat, signal): AsyncIterable<InferenceEvent> {
       const operationId = randomUUID();
       operations.set(model, operationId);
@@ -177,6 +189,7 @@ const createLlamaCppProvider = (config: NonNullable<BackendConfig['llamaManager'
       };
     },
 
+    /** Send the tracked operation ID so cleanup targets this generation rather than another session. */
     async unload(model, signal) {
       const operationId = operations.get(model);
 

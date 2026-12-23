@@ -9,6 +9,7 @@ export const ragAliases: ReadonlyMap<string, RoutingProfile> = new Map([
   ['rag', 'auto'] as const,
 ]);
 
+/** Keep real model identifiers distinct from routing aliases even when retrieval is disabled. */
 export const isReservedModel = (id: string) => isProfile(id) || ragAliases.has(id);
 
 export type Capability = 'text' | 'vision' | 'tools' | 'reasoning' | 'embeddings' | 'audio' | 'structured';
@@ -47,12 +48,15 @@ export interface ModelCatalog {
 
 const capabilities: readonly string[] = ['text', 'vision', 'tools', 'reasoning', 'embeddings', 'audio', 'structured'];
 
+/** Accept only whole, exactly representable counts greater than zero. */
 const positiveInteger = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 
+/** Allow fractional benchmark measurements while rejecting zero, infinity and NaN. */
 const positiveNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
+/** Narrow an unknown catalog field to a string containing non-whitespace characters. */
 const nonEmptyString = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 
@@ -148,9 +152,16 @@ const canonicalTag = (tag: string): string => {
   return name.includes(':') ? tag : `${tag}:latest`;
 };
 
+/** Recognize a routing profile directly, without expanding RAG aliases or provider tags. */
 const isProfile = (value: string): value is RoutingProfile => profiles.some(profile => profile === value);
 
-/** Reject invalid catalogues at startup, including references to unknown model IDs. */
+/**
+ * Check catalog integrity at startup before serving discovery or routing requests.
+ *
+ * @param value Parsed configuration or the built-in catalog.
+ * @returns Validated model records and ordered profile candidates.
+ * @throws If an identifier is ambiguous or reserved, a record is invalid, or a profile references an unknown model.
+ */
 const parseCatalog = (value: unknown): ModelCatalog => {
   if (!isRecord(value) || !Array.isArray(value.models) || !value.models.every(isEntry)
       || !isRecord(value.profiles)) {

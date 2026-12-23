@@ -28,9 +28,11 @@ export interface NativeToolCall {
   arguments: Record<string, unknown>;
 }
 
+/** Accept the same bounded function identifier in tool definitions and calls. */
 const validName = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 
+/** Decode serialized arguments or accept an existing object. Return undefined for malformed, non-object or excessively nested input. */
 const parseArguments = (value: unknown): Record<string, unknown> | undefined => {
   let parsed: unknown = value;
 

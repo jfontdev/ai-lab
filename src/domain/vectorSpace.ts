@@ -14,4 +14,5 @@ export const collectionPrefix = (alias: string, model: VectorSpace, context: num
   return `${alias}_v2_${hash}_`;
 };
 
+/** Restrict library names to the AI Lab namespace shared by lock files and Qdrant collections. */
 export const validAlias = (alias: string) => alias.length <= 40 && /^ai_lab_rag(?:_[a-z0-9]+)*$/.test(alias);

@@ -13,7 +13,15 @@ export interface StoredPoint {
   payload: Record<string, unknown>;
 }
 
-/** Qdrant REST adapter scoped to local versioned collections. */
+/**
+ * Connect to a local Qdrant instance for indexing and retrieval.
+ *
+ * @param url Loopback HTTP origin without credentials or query parameters.
+ * @param tokenFile Optional file containing the Qdrant API key.
+ * @param signal Parent cancellation signal shared by requests from this client.
+ * @returns Collection, point, search and alias operations that validate Qdrant responses.
+ * @throws If the origin is unsafe or the configured credential cannot be read.
+ */
 const createQdrantClient = async (url: string, tokenFile: string | undefined, signal: AbortSignal) => {
   const base = new URL(url);
 
@@ -24,6 +32,10 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
 
   const token = tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined;
 
+  /**
+   * Unwrap a successful Qdrant response under the caller's deadline and a per-request timeout.
+   * Only callers that set allowMissing receive null for a missing resource.
+   */
   const request = async (
     path: string,
     method = 'GET',
@@ -60,8 +72,10 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     return data.result;
   };
 
+  /** Encode the collection name as one URL segment before appending operation paths. */
   const collectionPath = (collection: string) => `/collections/${encodeURIComponent(collection)}`;
 
+  /** Create a cosine collection if absent. Reject incompatible existing vectors before writing any points. */
   const ensureCollection = async (collection: string, dimension: number): Promise<void> => {
     const path = collectionPath(collection);
     let state = await request(path, 'GET', undefined, true);
@@ -79,6 +93,7 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     }
   };
 
+  /** Fetch stored payloads and vectors for a batch of IDs so the indexer can verify partial progress. */
   const retrieve = async (collection: string, ids: string[]): Promise<StoredPoint[]> => {
     const result = await request(collectionPath(collection) + '/points', 'POST', {
       ids,
@@ -95,6 +110,7 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     return result;
   };
 
+  /** Wait for Qdrant to complete the batch write. The caller still reads it back to verify its contents. */
   const upsert = async (collection: string, points: QdrantPoint[]): Promise<void> => {
     const result = await request(collectionPath(collection) + '/points?wait=true', 'PUT', { points });
 
@@ -104,6 +120,7 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     }
   };
 
+  /** Request an exact point count to detect missing or unexpected chunks before publication. */
   const count = async (collection: string): Promise<number> => {
     const result = await request(collectionPath(collection) + '/points/count', 'POST', { exact: true });
 
@@ -114,6 +131,7 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     return result.count;
   };
 
+  /** Resolve the current collection name, returning null when the library has not been published. */
   const aliasTarget = async (alias: string): Promise<string | null> => {
     const result = await request('/aliases');
 
@@ -125,7 +143,14 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     return result.aliases.find(item => item.alias_name === alias)?.collection_name ?? null;
   };
 
-  /** Search a pinned collection without fetching stored vectors. */
+  /**
+   * Search a concrete revision so an alias switch cannot mix sources between requests.
+   *
+   * @param collection Collection pinned when the query began.
+   * @param vector Query embedding in the same vector space as the indexed documents.
+   * @param threshold Minimum similarity score accepted by Qdrant.
+   * @returns Up to five scored payloads without stored vectors.
+   */
   const search = async (collection: string, vector: number[], threshold: number) => {
     const result = await request(collectionPath(collection) + '/points/query', 'POST', {
       query: vector,
@@ -145,6 +170,13 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     return result.points as { id: string; score: number; payload: Record<string, unknown> }[];
   };
 
+  /**
+   * Switch the alias in one Qdrant action batch and read it back to confirm publication.
+   *
+   * @param alias Public library name owned by the indexing job.
+   * @param collection Verified revision to expose to new readers.
+   * @throws If the existing target is unrelated or the new mapping cannot be confirmed.
+   */
   const activate = async (alias: string, collection: string): Promise<void> => {
     const previous = await aliasTarget(alias);
 

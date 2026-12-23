@@ -15,6 +15,14 @@ const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
     residents: (await listModels(config, '/api/ps', signal)).map(model => model.name),
   }),
 
+  /**
+   * Dispatch a legacy prompt to /api/generate or a conversation to /api/chat.
+   *
+   * @param model Admitted Ollama tag, after any profile resolution.
+   * @param chat Validated request whose shape determines the native endpoint.
+   * @param signal Cancels the upstream request and stream consumption.
+   * @yields Normalized text, reasoning and tool deltas followed by native completion metrics.
+   */
   async *generate(model, chat, signal): AsyncIterable<InferenceEvent> {
     const conversational = 'messages' in chat;
     const endpoint = conversational ? '/api/chat' : '/api/generate';
@@ -130,6 +138,7 @@ const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
     throw new HttpError(502, 'Ollama stream ended before completion');
   },
 
+  /** Request release of the selected runner using Ollama's zero keep-alive convention. */
   async unload(model, signal) {
     const response = await checkedFetch(config, '/api/generate', signal, {
       method: 'POST',
