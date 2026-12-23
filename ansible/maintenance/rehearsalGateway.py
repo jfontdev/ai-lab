@@ -11,6 +11,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 MODEL = 'rehearsal:latest'
+UI_MODEL = f'lab.{MODEL}'
 ANSWER = 'Rehearsal gateway connection OK.'
 
 
@@ -88,11 +89,13 @@ def smoke(args):
             'ENABLE_OPENAI_API': True,
             'OPENAI_API_BASE_URLS': [gateway],
             'OPENAI_API_KEYS': [gateway_token],
-            'OPENAI_API_CONFIGS': {'0': {'enable': True}},
+            'OPENAI_API_CONFIGS': {'0': {'enable': True, 'prefix_id': 'lab'}},
         }, token=admin)
-        assert any(model['id'] == MODEL for model in request(f'{ui}/openai/models', token=admin)['data'])
+        # OpenWebUI adds the prefix on discovery and removes it before forwarding chat.
+        inventory = request(f'{ui}/openai/models', token=admin)['data']
+        assert any(model['id'] == UI_MODEL for model in inventory)
 
-        payload = {'model': MODEL, 'messages': [{'role': 'user', 'content': 'Synthetic rehearsal'}]}
+        payload = {'model': UI_MODEL, 'messages': [{'role': 'user', 'content': 'Synthetic rehearsal'}]}
         completion = request(f'{ui}/openai/chat/completions', payload, token=admin)
         assert completion['choices'][0]['message']['content'] == ANSWER
         stream = request(f'{ui}/openai/chat/completions', {**payload, 'stream': True}, token=admin, stream=True)

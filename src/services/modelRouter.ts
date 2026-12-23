@@ -55,7 +55,10 @@ const checkCapabilities = (config: BackendConfig, entry: ModelEntry, chat?: Infe
     throw new HttpError(422, 'Structured JSON requires thinking enabled for this validated runtime');
   }
 
-  if (config.context > entry.validatedContext) {
+  // The llama.cpp manager pins its own context independently of OLLAMA_NUM_CTX.
+  const context = provider === 'llama.cpp' ? entry.validatedContext : config.context;
+
+  if (context > entry.validatedContext) {
     throw new HttpError(422, 'Configured context exceeds validated model context');
   }
 
@@ -69,7 +72,7 @@ const checkCapabilities = (config: BackendConfig, entry: ModelEntry, chat?: Infe
   const input = estimateInput(chat);
   const output = 'messages' in chat ? chat.options.num_predict ?? 256 : 256;
 
-  if (input + output + 64 > config.context) {
+  if (input + output + 64 > context) {
     throw new HttpError(422, 'Request exceeds validated context budget');
   }
 };

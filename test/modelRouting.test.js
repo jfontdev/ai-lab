@@ -59,7 +59,7 @@ describe('Declarative model routing', () => {
     const { base, calls } = await routingFixture(t, { getAvailableVram: async () => 13 * 1024 ** 3 });
     assert.equal((await (await completion(base, 'quality')).json()).model, 'gemma4:e4b');
     assert.equal(calls.length, 1);
-    assert.equal((await completion(base, 'auto', { max_completion_tokens: 5000 })).status, 422);
+    assert.equal((await completion(base, 'auto', { max_completion_tokens: 65536 })).status, 422);
     assert.equal(calls.length, 1);
   });
 

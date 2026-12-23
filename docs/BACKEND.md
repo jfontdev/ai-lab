@@ -84,7 +84,7 @@ Sin credenciales se permite HTTP únicamente en direcciones de loopback numéric
 | `OLLAMA_MAX_MODEL_BYTES` | `21474836480` (20 GiB) | Límite del tamaño reportado por el inventario local |
 | `OLLAMA_MIN_AVAILABLE_RAM_BYTES` | `2147483648` (2 GiB) | RAM general disponible antes de la petición |
 | `OLLAMA_VRAM_RESERVE_BYTES` | `2147483648` (2 GiB) | Reserva en VRAM disponible antes de una carga fría |
-| `OLLAMA_NUM_CTX` | `4096` | Contexto solicitado al proveedor |
+| `OLLAMA_NUM_CTX` | `65536` | Contexto para Gemma 4 en Ollama. Los modelos sin registrar quedan limitados a 4096 |
 | `OLLAMA_KEEP_ALIVE` | `30s` | Residencia para reutilizar un modelo; `0` para soltarlo tras el uso |
 | `CHAT_MAX_PROMPT_BYTES` | `65536` | Límite UTF-8 de entrada (independiente del límite de contexto) |
 | `CHAT_TIMEOUT_MS` | `240000` | Plazo total desde la entrada al handler, incluida la cola |

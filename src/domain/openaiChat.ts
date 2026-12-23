@@ -63,7 +63,7 @@ const parseCompletion = (body: unknown, config: BackendConfig): ChatCompletionIn
   }
 
   const messages = parseMessages(body.messages);
-  const tools = parseTools(body.tools);
+  const tools = parseTools(body.tools, config.promptBytes);
   const responseFormat = parseResponseFormat(body.response_format);
 
   // The text budget includes history, tool schemas and response constraints, but not encoded image bytes.

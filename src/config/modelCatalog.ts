@@ -1,6 +1,8 @@
 import type { ModelCatalog } from '../domain/modelCatalog.js';
 
-/** Local measurements from the repeated 4K Ollama ROCm campaign of 2026-12-21. */
+export const gemmaContext = 65_536;
+
+// VRAM rounded up to whole GiB from the 64K run. Timing baselines remain at 4K.
 export const defaultCatalog: ModelCatalog = {
   "models": [
     {
@@ -19,9 +21,9 @@ export const defaultCatalog: ModelCatalog = {
         "structured"
       ],
       "structuredRequiresThinking": true,
-      "validatedContext": 4096,
+      "validatedContext": gemmaContext,
       "weightBytes": 7162405886,
-      "peakVramBytes": 7762956288,
+      "peakVramBytes": 8 * 1024 ** 3,
       "minRamAvailableBytes": 3456618496,
       "estimatedRamBytes": 2029178880,
       "benchmark": {
@@ -51,9 +53,9 @@ export const defaultCatalog: ModelCatalog = {
         "structured"
       ],
       "structuredRequiresThinking": true,
-      "validatedContext": 4096,
+      "validatedContext": gemmaContext,
       "weightBytes": 9608350718,
-      "peakVramBytes": 10359693312,
+      "peakVramBytes": 11 * 1024 ** 3,
       "minRamAvailableBytes": 3184103424,
       "estimatedRamBytes": 2301693952,
       "benchmark": {
@@ -82,9 +84,9 @@ export const defaultCatalog: ModelCatalog = {
         "structured"
       ],
       "structuredRequiresThinking": true,
-      "validatedContext": 4096,
+      "validatedContext": gemmaContext,
       "weightBytes": 17987581215,
-      "peakVramBytes": 19486322688,
+      "peakVramBytes": 20 * 1024 ** 3,
       "minRamAvailableBytes": 3253075968,
       "estimatedRamBytes": 2232721408,
       "benchmark": {

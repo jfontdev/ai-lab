@@ -23,11 +23,11 @@ Usar partes de mensaje del formato OpenAI, con `image_url.url` como data URL loc
 }
 ```
 
-El presupuesto textual excluye el base64. El router reserva 1024 tokens estimados de contexto, 256 MiB RAM y 512 MiB VRAM adicionales por imagen, incluyendo peticiones con modelo residente. Son márgenes iniciales conservadores, pendientes de mediciones específicas de visión. El contexto validado de los Gemma de referencia sigue siendo 4096.
+El presupuesto textual excluye el base64. El router reserva 1024 tokens estimados de contexto, 256 MiB RAM y 512 MiB VRAM adicionales por imagen, incluyendo peticiones con modelo residente. Son márgenes iniciales conservadores, pendientes de mediciones específicas de visión. Los tres Gemma de referencia usan un contexto de 65 536 tokens en Ollama.
 
 ## Herramientas
 
-Se aceptan hasta 16 funciones declaradas con nombre, descripción y JSON Schema de parámetros. Native Ollama recibe el objeto de argumentos; OpenAI recibe su representación JSON serializada, un ID propio por llamada y finish_reason=tool_calls. En SSE, cada llamada usa un índice y un ID estable. El resultado histórico debe referenciar mediante tool_call_id una llamada de asistente anterior y no resuelta; el gateway traduce ese ID al nombre nativo de la función. El cliente ejecuta las funciones y proporciona resultados, el gateway no ejecuta herramientas ni código generado.
+Omitir `tools` o enviar `[]` desactiva las herramientas. Se aceptan hasta 64 funciones declaradas con nombre, descripción y JSON Schema de parámetros. Native Ollama recibe el objeto de argumentos; OpenAI recibe su representación JSON serializada, un ID propio por llamada y finish_reason=tool_calls. En SSE, cada llamada usa un índice y un ID estable. El resultado histórico debe referenciar mediante tool_call_id una llamada de asistente anterior y no resuelta; el gateway traduce ese ID al nombre nativo de la función. El cliente ejecuta las funciones y proporciona resultados, el gateway no ejecuta herramientas ni código generado.
 
 ```json
 {

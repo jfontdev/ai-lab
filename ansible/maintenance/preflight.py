@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 from urllib.request import urlopen
 
-from backup import data_source, docker_inspect, run
+from backup import OPENWEBUI_VOLUME, data_source, docker_inspect, run
 
 
 def main():
@@ -51,7 +51,7 @@ def main():
         run(['systemctl', 'is-active', '--quiet', unit])
     ui = docker_inspect('open-webui')
     qdrant = docker_inspect('qdrant')
-    ui_path = data_source(ui, '/app/backend/data', 'volume', 'open-webui')
+    ui_path = data_source(ui, '/app/backend/data', 'volume', OPENWEBUI_VOLUME)
     qdrant_path = data_source(qdrant, '/qdrant/storage', 'bind')
     if qdrant_path != Path('/home/jordi/ai-stack/qdrant_storage'):
         raise RuntimeError('Unexpected Qdrant data path')

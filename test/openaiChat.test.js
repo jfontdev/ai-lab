@@ -109,7 +109,7 @@ assert usage.total_tokens == 37
 
   it('Given incompatible parameters, when a completion is requested, then a public error is returned before admission', async t => {
     const { base, routes } = await fixture(t);
-    for (const body of [{ tools: [] }, { n: 2 }, { max_tokens: 2, max_completion_tokens: 3 }, { messages: [{ role: 'tool', content: 'test' }] }, { temperature: 3 }]) {
+    for (const body of [{ n: 2 }, { max_tokens: 2, max_completion_tokens: 3 }, { messages: [{ role: 'tool', content: 'test' }] }, { temperature: 3 }]) {
       const response = await complete(base, body);
       assert.equal(response.status, 400);
       assert.equal((await response.json()).error.type, 'invalid_request_error');

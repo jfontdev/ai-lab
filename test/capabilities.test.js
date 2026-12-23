@@ -47,6 +47,54 @@ describe('Gateway advanced capabilities', () => {
     }),
   });
 
+  it('uses 64K for every registered Gemma and respects smaller configured contexts', async t => {
+    const { base, calls } = await capabilityFixture(t);
+    const messages = [{ role: 'user', content: 'a'.repeat(5000) }];
+
+    for (const { tag } of defaultCatalog.models) {
+      const response = await complete(base, { model: tag, messages, tools });
+
+      assert.equal(response.status, 200);
+      assert.equal(calls.at(-1).options.num_ctx, 65536);
+    }
+
+    // A smaller deployment must reject the same request before inference.
+    const small = await capabilityFixture(t, { env: { OLLAMA_NUM_CTX: '4096' } });
+    assert.equal((await complete(small.base, { messages, tools })).status, 422);
+    assert.equal(small.calls.length, 0);
+  });
+
+  it('distinguishes malformed, empty and oversized tool lists before contacting Ollama', async t => {
+    const { base, routes, calls } = await capabilityFixture(t);
+    const definitions = Array.from({ length: 65 }, (_, index) => ({
+      type: 'function',
+      function: { name: `private_function_${index}` },
+    }));
+
+    for (const [value, expected] of [
+      [null, 'tools must be an array of function definitions'],
+      [definitions, 'Received 65 tools. Enable at most 64 per request'],
+    ]) {
+      const response = await complete(base, { tools: value });
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).error.message, expected);
+    }
+    // A single large description can exceed the budget even with one function.
+    const oversized = [{ type: 'function', function: { name: 'large', description: 'x'.repeat(65536) } }];
+    assert.equal((await complete(base, { tools: oversized })).status, 413);
+    assert.deepEqual(routes, []);
+
+    // A client at the limit must retain every declared function.
+    const accepted = await complete(base, { tools: definitions.slice(0, 64) });
+    assert.equal(accepted.status, 200);
+    assert.equal(calls[0].tools.length, 64);
+    assert.equal(calls[0].options.num_ctx, 65536);
+
+    const empty = await complete(base, { tools: [] });
+    assert.equal(empty.status, 200);
+    assert.equal(calls[1].tools, undefined);
+  });
+
   it('Given a local base64 image, when a vision model is selected, then Ollama receives text and native image data', async t => {
     const { base, calls } = await capabilityFixture(t);
     const response = await complete(base, { messages: [imageMessage] });

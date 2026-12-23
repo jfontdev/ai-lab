@@ -47,14 +47,34 @@ const parseArguments = (value: unknown): Record<string, unknown> | undefined => 
   return isRecord(parsed) && withinDepth(parsed) ? parsed : undefined;
 };
 
-/** Validate tool definitions without introducing any executable tool implementation. */
-const parseTools = (value: unknown): ToolDefinition[] => {
+const maxToolDefinitions = 64;
+
+/**
+ * Check the tool budget before compiling any caller-supplied schemas.
+ *
+ * @param value Optional tools field from a Chat Completions request.
+ * @param promptBytes Total prompt budget, including the tool list.
+ * @returns Validated definitions, or an empty list for omitted or empty tools.
+ * @throws HTTP 413 when definitions alone exceed the prompt budget.
+ * @throws HTTP 400 for malformed definitions, duplicate names or an invalid list size.
+ */
+const parseTools = (value: unknown, promptBytes: number): ToolDefinition[] => {
   if (value === undefined) {
     return [];
   }
 
-  if (!Array.isArray(value) || !value.length || value.length > 16) {
-    throw new HttpError(400, 'tools must contain between 1 and 16 definitions');
+  if (!Array.isArray(value)) {
+    throw new HttpError(400, 'tools must be an array of function definitions');
+  }
+
+  // Report only the count. Tool names and schemas may contain private information.
+  if (value.length > maxToolDefinitions) {
+    throw new HttpError(400, `Received ${value.length} tools. Enable at most ${maxToolDefinitions} per request`);
+  }
+
+  // Reject oversized lists before compiling any of the parameter schemas.
+  if (value.length && Buffer.byteLength(JSON.stringify(value)) > promptBytes) {
+    throw new HttpError(413, 'Tool definitions are too large');
   }
 
   const names = new Set<string>();

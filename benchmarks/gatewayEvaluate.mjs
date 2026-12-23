@@ -28,7 +28,7 @@ const initial = await measure();
 assert.ok(initial.ram > 4 * 1024 ** 3 && initial.dimm < 50000);
 const controller = new AbortController();
 const { signal } = controller;
-const config = loadConfig({ OLLAMA_KEEP_ALIVE: '10s' });
+const config = loadConfig({ OLLAMA_KEEP_ALIVE: '10s', OLLAMA_NUM_CTX: '4096' });
 const server = createListener(config);
 const events = [];
 const originalInfo = console.info;

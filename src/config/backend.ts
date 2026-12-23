@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { llamaReference } from './llamaCatalog.js';
 import { defaultEmbeddingCatalog } from './embeddingCatalog.js';
 import { parseEmbeddingCatalog, type EmbeddingModel } from '../domain/embeddingModel.js';
-import { defaultCatalog } from './modelCatalog.js';
+import { defaultCatalog, gemmaContext } from './modelCatalog.js';
 import { parseCatalog, type ModelCatalog } from '../domain/modelCatalog.js';
 import { modelName } from '../providers/ollama.js';
 
@@ -234,7 +234,7 @@ const loadConfig = (env: NodeJS.ProcessEnv = process.env): BackendConfig => {
     maxModelBytes: integerSetting(env, 'OLLAMA_MAX_MODEL_BYTES', 20 * GiB, 1),
     minAvailableRamBytes: integerSetting(env, 'OLLAMA_MIN_AVAILABLE_RAM_BYTES', 2 * GiB, 0),
     vramReserveBytes: integerSetting(env, 'OLLAMA_VRAM_RESERVE_BYTES', 2 * GiB, 0),
-    context: integerSetting(env, 'OLLAMA_NUM_CTX', 4096, 1),
+    context: integerSetting(env, 'OLLAMA_NUM_CTX', gemmaContext, 1),
     keepAlive: env.OLLAMA_KEEP_ALIVE ?? '30s',
 
     // Bound input, request duration and waiting work at the gateway boundary.

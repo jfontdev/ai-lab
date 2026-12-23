@@ -17,7 +17,7 @@ const eligibleLlama = (
 ): boolean => {
   // Gate the catalogue entry before checking the manager's actual configuration.
   if (entry.provider !== 'llama.cpp' || !entry.enabled || !entry.compatible
-      || !entry.capabilities.includes('text') || config.context > entry.validatedContext
+      || !entry.capabilities.includes('text')
       || (config.allowedModels && !config.allowedModels.has(modelName(entry.tag)))
       || entry.weightBytes > config.maxModelBytes) {
     return false;
@@ -30,7 +30,7 @@ const eligibleLlama = (
     model.size === entry.weightBytes &&
     model.quantization === entry.quantization &&
     model.runtimeVersion === entry.runtimeVersion &&
-    model.context === config.context &&
+    model.context === entry.validatedContext &&
     model.device === entry.device,
   );
 };
