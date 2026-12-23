@@ -133,4 +133,4 @@ Ramas independientes para cada componente. Migrar gradualmente el backend establ
 
 ## 5.9 · Consolidación del gateway
 
-Cambios en desarrollo sobre 5.8. El alcance comprende documentación de entrada, pruebas y CI, actualización y recuperación, catálogo, controllers, concurrencia, compatibilidad RAG, monitor de benchmarks y regresión. Consultar [PROGRESS.md](PROGRESS.md) para distinguir validaciones locales de despliegues.
+Fase cerrada el 2026-12-23. Release 54c67e9 activo en producción con inferencia verificada al 100 % en GPU. El alcance comprende documentación de entrada, pruebas y CI, actualización y recuperación, catálogo, controllers, concurrencia, compatibilidad RAG, monitor de benchmarks y regresión. Consultar [PROGRESS.md](PROGRESS.md) para distinguir validaciones locales de despliegues.

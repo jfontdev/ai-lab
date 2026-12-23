@@ -775,3 +775,24 @@ Pendientes antes del release el ensayo integral de convergencia y recuperación 
 ### 2026-12-23 UTC · Cierre de la migración RAG v2
 
 Comprobación de producción en lectura. El servicio ai-backend está activo en 5.8-29e2ff7 sin RAG_COLLECTION_ALIAS. Qdrant en 127.0.0.1:6333 devolvió cero alias en GET /aliases y cero colecciones en GET /collections. No hay índices v1 que migrar. La primera biblioteca autorizada se creará directamente en v2 con el indexador y el lector de 5.9. No se modificaron datos ni servicios.
+
+## 2026-12-23 UTC · Candidato 5.9 preparado, pendiente de activación
+
+Rama publicada feat/maintenance-5.9, release detached ~/ai-lab-experiments/releases/5.9-54c67e9, commit 54c67e9c735bb80b5f2a44b5f4bad1245fd37810. Instalación limpia offline y 96 pruebas Node correctas. [CI alojada](https://github.com/jfontdev/ai-lab/actions/runs/51336614568) correcta, incluidos mantenimiento y tres perfiles Ansible.
+
+Resultados locales en ~/ai-lab-experiments/results/5.9-QXk7Uf. RAM general 7,4 GiB, VRAM 24 GiB. Ollama sin residentes antes y después. Los primeros intentos de gateway y RAG se detuvieron por incremento de swap superior a 256 MiB. Se conservaron los resultados y se repitieron con los mismos límites.
+
+- node benchmarks/gatewayEvaluate.mjs con destino retry.json. Ollama 0.20.5, gemma4:e2b Q4_K_M, seed 42, temperatura 0, think false. TTFT frío/caliente 3,735/0,206 s, generación 24,20/24,70 tokens/s frente a 4,130/0,199 s y 23,32/24,69 en benchmarks/baselines/2026-12-23-gateway/evaluation.json. Una pareja de muestras por versión, insuficiente para inferir mejoras.
+- RAG_TEST_QDRANT_URL=http://127.0.0.1:16333 RAG_SCORE_THRESHOLD=0.35 node benchmarks/ragEvaluate.mjs con destino rag2.json. Qdrant temporal con almacenamiento independiente, retirado tras la prueba. 12 fragmentos v2, 8 respuestas HTTP 200 y 7 referencias o abstenciones esperadas. En el caso 7 el modelo reconoció que faltaba el número de vectores pero citó d1 en vez de abstenerse con la fórmula prevista. Mantener RAG deshabilitado.
+- VM ai-lab-44-vm sin GPU. Roles network,backend del inventario rehearsal con CA en OpenWebUI, ok=58 changed=8 y ok=50 changed=0, sin fallos. El upstream simulado en 18114 devolvió admisión 503 con menos de 2 GiB disponibles. Solo en la VM se ajustó temporalmente el mínimo a 1 GiB para el modelo ficticio. OpenWebUI pasó TLS, autenticación, modelos, JSON y SSE en 5.9 y tras rollback_unit a la unidad 5.8 guardada. VM apagada. No se ejecutó el wrapper privilegiado completo en la VM, que tiene rutas y datos distintos.
+- Producción 5.8 sana por HTTPS en 192.168.1.39. Certificado verificado, Qdrant y OpenWebUI activos y qdrant-pre-rebind detenido. Pendiente ventana con sudo para backup verificado y activación según ansible/GATEWAY-RELEASE.md. Conservar 5.8 y su unidad para recuperación.
+
+### 2026-12-23 13:13:12 UTC · 5.9 activa en producción
+
+Confirmado por systemd el bind de 5.9-54c67e9 con NRestarts=0. HTTPS /health 200, /v1/models 401 sin credencial y 200 autenticado en journal. OpenWebUI healthy, Qdrant ready, qdrant-pre-rebind detenido y Ollama sin residentes. La petición gemma4:e2b tras activar el servicio terminó en HTTP 499 (cancelled=true, timeout=false, mínimo de RAM observado 4033630208 bytes). El journal no identifica la causa de la cancelación. Pendiente repetir solo la verificación con --verify-only. El manifiesto de backup requiere acceso privilegiado para una comprobación independiente.
+
+Segundo intento con --verify-only. HTTPS, Bearer e inventario correctos. La guarda canceló la inferencia al crecer la swap global 302444544 bytes (288,43 MiB, máximo 256 MiB), con RAM disponible 4336218112 bytes y DIMM 44,5 °C. Journal HTTP 499 sin timeout. Después, backend activo con cero reinicios, Ollama sin residentes y vmstat sin escrituras a swap en tres intervalos de un segundo. La verificación GPU en producción queda pendiente. Se mantienen los límites originales.
+
+### 2026-12-23 UTC · Cierre de 5.9
+
+El último --verify-only confirmó HTTPS, Bearer, inventario y residencia completa de gemma4:e2b en GPU con las protecciones originales. El journal registró POST /v1/chat/completions HTTP 200, finalización stop, 14 tokens de entrada y 2 de salida, carga de 3,145 s, primer token a los 3,298 s y respuesta en 3,348 s. Mínimo de RAM disponible muestreado de 4286767104 bytes. Systemd mantiene 54c67e9 activo con cero reinicios. Se conserva 5.8 para recuperación. RAG sigue deshabilitado y se mantiene documentado el caso de abstención pendiente.
