@@ -11,12 +11,14 @@ import type { ChatService } from '../services/chat.js';
 import { availableModels } from '../services/models.js';
 import { findEmbedding } from '../services/embeddings.js';
 import { findEntry } from '../services/modelRouter.js';
+import { ragProfile, citeAnswer, abstention, type RagService } from '../services/rag.js';
 import { modelName } from '../providers/ollama.js';
 
 /** Serve both streaming and complete responses using the common inference service. */
 const createCompletionController = (
   config: BackendConfig,
   service: ChatService,
+  rag: RagService,
 ): RequestHandler<Record<string, string>, unknown, unknown> => async (req, res) => {
   // The deadline covers queueing, admission, upstream generation and response delivery.
   const controller = new AbortController();
@@ -39,9 +41,18 @@ const createCompletionController = (
 
   try {
     // Validate before entering the inference queue and allocate shared response metadata.
-    const chat = parseCompletion(req.body, config);
+    const requested = parseCompletion(req.body, config);
+    const isRag = ragProfile(requested.model) !== undefined;
 
-    let model = chat.model;
+    // Hold one slot across both RAG stages so unrelated generation cannot interleave.
+    if (isRag) {
+      release = await service.acquire(signal);
+    }
+
+    const retrieval = isRag ? await rag.prepare(requested, signal) : undefined;
+    const chat = retrieval?.chat ?? requested;
+
+    let model = requested.model;
     const id = `chatcmpl-${randomUUID()}`;
     const created = Math.floor(Date.now() / 1000);
 
@@ -62,84 +73,104 @@ const createCompletionController = (
     let reasoning = '';
     const toolCalls: ToolCall[] = [];
 
-    // Hold the queue slot until all response chunks have been written.
-    release = await service.acquire(signal);
+    // Announce the selected model and start SSE delivery.
+    const start = async (resolved: string) => {
+      // Preserve the RAG alias so clients can continue the conversation.
+      model = retrieval ? requested.model : resolved;
 
-    const result = await service.generate(chat, signal, enqueuedAt, {
-      onStart: async resolved => {
-        // Use the physical model selected by routing in every response.
-        model = resolved;
+      if (!chat.stream) {
+        return;
+      }
 
-        if (!chat.stream) {
-          return;
+      // Send headers only after Ollama accepts the request.
+      res.status(200).set({
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'X-Accel-Buffering': 'no',
+      });
+      res.flushHeaders();
+
+      // The first chunk announces the assistant role before content arrives.
+      await chunk([{
+        index: 0,
+        delta: { role: 'assistant', content: '' },
+        finish_reason: null,
+      }]);
+    };
+
+    // Ordinary chat requests acquire the slot here.
+    if (!release) {
+      release = await service.acquire(signal);
+    }
+
+    // Empty retrieval abstains without loading a generative model.
+    const result = retrieval && !retrieval.citations.length
+      ? { done_reason: 'stop', prompt_eval_count: null, eval_count: null }
+      : await service.generate(chat, signal, enqueuedAt, {
+        onStart: start,
+        onText: async text => {
+          if (chat.stream && !retrieval) {
+            // Await the SSE write to preserve backpressure through the inference service.
+            await chunk([{
+              index: 0,
+              delta: { content: text },
+              finish_reason: null,
+            }]);
+          } else {
+            content += text;
+          }
+        },
+        onThinking: async text => {
+          // Only explicit thinking requests expose the separate reasoning extension.
+          if (chat.think !== true) {
+            return;
+          }
+
+          if (chat.stream) {
+            await chunk([{
+              index: 0,
+              delta: { reasoning_content: text },
+              finish_reason: null,
+            }]);
+          } else {
+            reasoning += text;
+          }
+        },
+        onToolCall: async native => {
+          // Generate a stable public call ID and serialize native argument objects as OpenAI expects.
+          const call: ToolCall = {
+            id: `call_${randomUUID()}`,
+            type: 'function',
+            function: {
+              name: native.name,
+              arguments: JSON.stringify(native.arguments),
+            },
+          };
+
+          const index = toolCalls.length;
+          toolCalls.push(call);
+
+          if (chat.stream) {
+            await chunk([{
+              index: 0,
+              delta: { tool_calls: [{ index, ...call }] },
+              finish_reason: null,
+            }]);
+          }
+        },
+      });
+
+    if (retrieval) {
+      // Buffer RAG answers until source references can be checked, including SSE clients.
+      content = retrieval.citations.length ? citeAnswer(content, retrieval.citations, result.done_reason === 'length') : abstention;
+
+      if (chat.stream) {
+        if (!retrieval.citations.length) {
+          await start(requested.model);
         }
-
-        // Send headers only after Ollama accepts the request.
-        res.status(200).set({
-          'Content-Type': 'text/event-stream; charset=utf-8',
-          'Cache-Control': 'no-cache, no-transform',
-          'X-Accel-Buffering': 'no',
-        });
-        res.flushHeaders();
-
-        // The first chunk announces the assistant role before content arrives.
-        await chunk([{
-          index: 0,
-          delta: { role: 'assistant', content: '' },
-          finish_reason: null,
-        }]);
-      },
-      onText: async text => {
-        if (chat.stream) {
-          // Await the SSE write to preserve backpressure through the inference service.
-          await chunk([{
-            index: 0,
-            delta: { content: text },
-            finish_reason: null,
-          }]);
-        } else {
-          content += text;
-        }
-      },
-      onThinking: async text => {
-        // Only explicit thinking requests expose the separate reasoning extension.
-        if (chat.think !== true) {
-          return;
-        }
-
-        if (chat.stream) {
-          await chunk([{
-            index: 0,
-            delta: { reasoning_content: text },
-            finish_reason: null,
-          }]);
-        } else {
-          reasoning += text;
-        }
-      },
-      onToolCall: async native => {
-        // Generate a stable public call ID and serialize native argument objects as OpenAI expects.
-        const call: ToolCall = {
-          id: `call_${randomUUID()}`,
-          type: 'function',
-          function: {
-            name: native.name,
-            arguments: JSON.stringify(native.arguments),
-          },
-        };
-
-        const index = toolCalls.length;
-        toolCalls.push(call);
-
-        if (chat.stream) {
-          await chunk([{
-            index: 0,
-            delta: { tool_calls: [{ index, ...call }] },
-            finish_reason: null,
-          }]);
-        }
-      },
-    });
+        await chunk([{ index: 0, delta: { content }, finish_reason: null }]);
+      }
+    }
 
     // Convert the provider's final reason and native token counters into OpenAI usage.
     const finish_reason = result.done_reason === 'tool_calls'

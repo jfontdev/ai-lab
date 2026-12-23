@@ -1,0 +1,120 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { createApp, loadConfig } from '../dist/server.js';
+import { defaultCatalog } from '../dist/config/modelCatalog.js';
+import { defaultEmbeddingCatalog } from '../dist/config/embeddingCatalog.js';
+import { sha256 } from '../dist/indexing/documents.js';
+import { abstention, citeAnswer, prepareContext } from '../dist/services/rag.js';
+import { parseCompletion } from '../dist/domain/openaiChat.js';
+
+const listen = async (server, t) => {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  return `http://127.0.0.1:${server.address().port}`;
+};
+
+const fixture = async (t, options = {}) => {
+  const entry = defaultEmbeddingCatalog[0];
+  const generation = defaultCatalog.models[0];
+  const revision = 'a'.repeat(64);
+  const collection = `ai_lab_rag_v1_${entry.digest}_${entry.dimension}_${revision}`;
+  const text = 'La API utiliza un token Bearer.';
+  const calls = [];
+  let residents = [];
+
+  const upstream = await listen(createServer(async (req, res) => {
+    if (req.url === '/api/version') return res.end(JSON.stringify({version: entry.runtimeVersion}));
+    if (req.url === '/api/tags') return res.end(JSON.stringify({models: [entry, generation].map(model => ({
+      name: model.tag, digest: model.digest, size: model.weightBytes, details: {quantization_level: model.quantization},
+    }))}));
+    if (req.url === '/api/ps') {
+      const current = residents;
+      residents = [];
+      calls.push(current.length ? 'resident' : 'empty');
+      return res.end(JSON.stringify({models: current}));
+    }
+
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+
+    if (req.url === '/api/embed') {
+      calls.push('embed');
+      assert.equal(body.keep_alive, 0);
+      assert.ok(body.input[0].startsWith(entry.queryPrefix));
+      residents = [{name: entry.tag}];
+      return res.end(JSON.stringify({embeddings: [Array(entry.dimension).fill(0.1)]}));
+    }
+
+    assert.equal(req.url, '/api/chat');
+    calls.push('generate');
+    assert.equal(residents.length, 0);
+    assert.equal(body.keep_alive, '0');
+    assert.match(body.messages[0].content, /token Bearer/);
+    res.end(JSON.stringify({message: {content: options.answer ?? 'Usa un token Bearer [S1].'}, done: false}) + '\n' + JSON.stringify({done: true, done_reason: 'stop', message: {content: ''}}) + '\n');
+  }), t);
+
+  const qdrant = await listen(createServer((req, res) => {
+    if (req.url === '/aliases') return res.end(JSON.stringify({status: 'ok', result: {aliases: [{alias_name: 'ai_lab_rag', collection_name: options.mismatch ? 'other' : collection}]}}));
+    assert.equal(req.url, `/collections/${collection}/points/query`);
+    calls.push('retrieve');
+    assert.equal(residents.length, 0);
+    const payload = {text, contentHash: sha256(text), embeddingDigest: entry.digest, embeddingDimension: entry.dimension, revision,
+      source: {path: 'manual.pdf', page: 2, section: 'Auth', startLine: 3, endLine: 4}};
+    res.end(JSON.stringify({status: 'ok', result: {points: options.empty ? [] : [{id: 'p1', score: 0.9, payload}]}}));
+  }), t);
+
+  const config = loadConfig({OLLAMA_URL: upstream, QDRANT_URL: qdrant, RAG_COLLECTION_ALIAS: 'ai_lab_rag', CHAT_QUEUE_LIMIT: '0'});
+  const base = await listen(createServer(createApp(config, {getAvailableMemory: async () => 10 * 1024 ** 3, getAvailableVram: async () => 24 * 1024 ** 3})), t);
+  const complete = (stream = false) => fetch(base + '/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json'},
+    body: JSON.stringify({model: 'rag-fast', messages: [{role: 'user', content: '¿Cómo autentico?'}], stream})});
+  return {complete, calls, base};
+};
+
+describe('Conversational RAG', () => {
+  it('Given a published library, when requesting RAG, then embedding release precedes retrieval and generation, with verified citations', async t => {
+    const {complete, calls, base} = await fixture(t);
+    const response = await complete();
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.match(data.choices[0].message.content, /\[S1\] "manual.pdf", page 2, section "Auth", lines 3–4/);
+    assert.equal(data.model, 'rag-fast');
+    assert.deepEqual(calls.filter(call => ['embed', 'retrieve', 'generate'].includes(call)), ['embed', 'retrieve', 'generate']);
+    const inventory = await (await fetch(base + '/v1/models')).json();
+    assert.ok(inventory.data.some(model => model.id === 'rag-fast'));
+  });
+
+  it('Given no relevant passages, when streaming, then abstain without generation', async t => {
+    const {complete, calls} = await fixture(t, {empty: true});
+    const response = await complete(true);
+    assert.equal(response.status, 200);
+    const stream = await response.text();
+    assert.ok(stream.includes(abstention));
+    assert.ok(stream.includes('[DONE]'));
+    assert.ok(!calls.includes('generate'));
+  });
+
+  it('Given a hallucinated citation, when streaming, then withhold the unverified answer', async t => {
+    const {complete} = await fixture(t, {answer: 'Fake claim [S99]'});
+    const stream = await (await complete(true)).text();
+    assert.ok(stream.includes(abstention));
+    assert.ok(!stream.includes('Fake claim'));
+  });
+
+  it('Given an incompatible collection, when requesting RAG, then fail before inference', async t => {
+    const {complete, calls} = await fixture(t, {mismatch: true});
+    assert.equal((await complete()).status, 503);
+    assert.ok(!calls.includes('embed'));
+  });
+
+  it('Given a small context, when fitting passages, then omit oversized sources and abstain on missing references', () => {
+    const config = loadConfig({OLLAMA_NUM_CTX: '1024'});
+    const chat = parseCompletion({model: 'rag', messages: [{role: 'user', content: 'Question'}]}, config);
+    const source = {id: 1, path: 'file.ts', startLine: 1, endLine: 2, text: 'a'.repeat(2000)};
+    assert.equal(prepareContext(chat, [source], config).citations.length, 0);
+    assert.equal(citeAnswer('Unsupported answer', [source]), abstention);
+  });
+});

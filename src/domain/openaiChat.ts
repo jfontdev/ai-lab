@@ -10,6 +10,7 @@ export type { ChatMessage } from './openaiMessages.js';
 
 export interface ChatCompletionInput {
   model: string;
+  releaseAfterGeneration?: boolean;
   messages: ChatMessage[];
   stream: boolean;
   includeUsage: boolean;

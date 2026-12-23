@@ -125,6 +125,26 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     return result.aliases.find(item => item.alias_name === alias)?.collection_name ?? null;
   };
 
+  /** Search a pinned collection without fetching stored vectors. */
+  const search = async (collection: string, vector: number[], threshold: number) => {
+    const result = await request(collectionPath(collection) + '/points/query', 'POST', {
+      query: vector,
+      limit: 5,
+      score_threshold: threshold,
+      with_payload: true,
+      with_vector: false,
+    });
+
+    if (!isRecord(result) || !Array.isArray(result.points) || result.points.length > 5
+        || !result.points.every(point => isRecord(point) && typeof point.id === 'string'
+          && typeof point.score === 'number' && Number.isFinite(point.score)
+          && point.score >= threshold && isRecord(point.payload))) {
+      throw new Error('Invalid Qdrant search response');
+    }
+
+    return result.points as { id: string; score: number; payload: Record<string, unknown> }[];
+  };
+
   const activate = async (alias: string, collection: string): Promise<void> => {
     const previous = await aliasTarget(alias);
 
@@ -150,7 +170,7 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     }
   };
 
-  return { ensureCollection, retrieve, upsert, count, aliasTarget, activate };
+  return { ensureCollection, retrieve, upsert, count, aliasTarget, activate, search };
 };
 
 export { createQdrantClient };

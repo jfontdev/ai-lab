@@ -33,6 +33,16 @@ Environment={{ ('MODEL_CATALOG_JSON=' ~ (backend_model_catalog | to_json)) | rep
 {% if backend_embedding_catalog is not none %}
 Environment={{ ('EMBEDDING_CATALOG_JSON=' ~ (backend_embedding_catalog | to_json)) | replace('%', '%%') | to_json }}
 {% endif %}
+{% if backend_rag_collection_alias | length > 0 %}
+Environment={{ ('RAG_COLLECTION_ALIAS=' ~ backend_rag_collection_alias) | replace('%', '%%') | to_json }}
+Environment={{ ('RAG_EMBEDDING_MODEL=' ~ backend_rag_embedding_model) | replace('%', '%%') | to_json }}
+Environment=RAG_SCORE_THRESHOLD={{ backend_rag_score_threshold }}
+Environment={{ ('QDRANT_URL=' ~ backend_rag_qdrant_url) | replace('%', '%%') | to_json }}
+{% if backend_rag_qdrant_key_file | length > 0 %}
+LoadCredential=qdrant-api-key:{{ backend_rag_qdrant_key_file }}
+Environment=QDRANT_API_KEY_FILE=%d/qdrant-api-key
+{% endif %}
+{% endif %}
 Environment=HOST={{ backend_bind_host }}
 Environment=PORT={{ backend_port }}
 {% if backend_llama_enabled | bool %}

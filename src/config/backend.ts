@@ -15,6 +15,7 @@ export interface BackendConfig {
   /** Validated model catalogue and routing policies. */
   catalog: ModelCatalog;
   embeddingModels: EmbeddingModel[];
+  rag: { alias: string; url: string; tokenFile?: string; model: string; threshold: number } | null;
   /** HTTP listening address. */
   host: string;
   /** HTTP listening port. */
@@ -201,7 +202,21 @@ const loadConfig = (env: NodeJS.ProcessEnv = process.env): BackendConfig => {
     throw new Error('Embedding catalogue conflicts with generation catalogue');
   }
 
+  const alias = env.RAG_COLLECTION_ALIAS;
+  const ragUrl = new URL(alias ? env.QDRANT_URL ?? 'http://127.0.0.1:6333' : 'http://127.0.0.1:6333');
+  const threshold = Number(env.RAG_SCORE_THRESHOLD ?? '0.35');
+  const ragModel = env.RAG_EMBEDDING_MODEL ?? 'embeddinggemma:300m';
+
+  if (alias && (!/^ai_lab_rag(?:_[a-z0-9]+)*$/.test(alias) || alias.length > 40
+      || ragUrl.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(ragUrl.hostname)
+      || ragUrl.username || ragUrl.password || ragUrl.search || ragUrl.hash
+      || !Number.isFinite(threshold) || threshold < 0 || threshold > 1
+      || !embeddingModels.some(model => model.id === ragModel && model.enabled && model.compatible))) {
+    throw new Error('Invalid RAG configuration');
+  }
+
   return {
+    rag: alias ? { alias, url: ragUrl.href, tokenFile: env.QDRANT_API_KEY_FILE, model: ragModel, threshold } : null,
     host,
     catalog,
     embeddingModels,

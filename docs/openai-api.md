@@ -23,7 +23,7 @@ La respuesta incluye ID, modelo resuelto, fecha Unix, choices, finish_reason y c
 
 El gateway utiliza el mismo HTTPS y token Bearer de la fase 4. No almacena conversaciones automáticamente. Los clientes deben enviar el historial en cada petición.
 
-La configuración y los límites de embeddings están en [rag-index.md](rag-index.md).
+La configuración y los límites de embeddings están en [rag-index.md](rag-index.md). Los modelos `rag`, `rag-fast`, `rag-balanced`, `rag-quality` y `rag-auto` consultan la biblioteca configurada y devuelven citas verificadas. Ver [rag-chat.md](rag-chat.md).
 
 ## Ejemplos
 

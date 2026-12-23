@@ -54,7 +54,7 @@ const verifyRelease = async (config: BackendConfig, model: string): Promise<void
     }
   }
 
-  throw new HttpError(503, 'Embedding model did not release its resources');
+  throw new HttpError(503, 'Ollama model did not release its resources');
 };
 
 /** Share the inference slot with all generation requests. */
@@ -66,7 +66,7 @@ const createEmbeddingService = (
   const provider = createEmbeddingProvider(config);
   const llama = config.llamaManager ? createLlamaCppProvider(config.llamaManager) : null;
 
-  const embed = async (request: EmbeddingInput, signal: AbortSignal) => {
+  const embed = async (request: EmbeddingInput, signal: AbortSignal, slotHeld = false) => {
     const entry = findEmbedding(config, request.model);
 
     if (!entry || !entry.enabled || !entry.compatible) {
@@ -83,7 +83,7 @@ const createEmbeddingService = (
     }
 
     const queuedAt = performance.now();
-    const release = await queue.acquire(signal);
+    const release = slotHeld ? undefined : await queue.acquire(signal);
     let dispatched = false;
 
     try {
@@ -131,13 +131,17 @@ const createEmbeddingService = (
           await verifyRelease(config, entry.tag);
         }
       } finally {
-        release();
+        release?.();
       }
     }
   };
 
-  return { embed };
+  return {
+    embed: (request: EmbeddingInput, signal: AbortSignal) => embed(request, signal),
+    // RAG owns the shared slot for the full retrieval and generation sequence.
+    embedWithinSlot: (request: EmbeddingInput, signal: AbortSignal) => embed(request, signal, true),
+  };
 };
 
-export { createEmbeddingService, findEmbedding, availableEmbedding };
+export { createEmbeddingService, findEmbedding, availableEmbedding, verifyRelease };
 export type EmbeddingService = ReturnType<typeof createEmbeddingService>;

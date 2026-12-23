@@ -116,7 +116,7 @@ Rama sugerida `feat/ansible-hardening`. Reconciliar la configuración efectiva i
 - [ ] 5.4 — Proveedor llama.cpp. Implementación y pruebas simuladas completas; Vulkan real y liberación verificados. Pendiente completar la comparación consecutiva real tras aborto por presión de swap y validar el servicio systemd en VM. [Integración y configuración](llama-provider.md).
 - [x] 5.5 — Visión local, herramientas, JSON estructurado y razonamiento. 72 pruebas y smoke real de las cuatro capacidades con E2B; restricción de compatibilidad de Ollama 0.20.5 documentada. [Contrato y límites](gateway-capabilities.md).
 - [x] 5.6 — Embeddings e indexación documental. Dos candidatos medidos, endpoint, CLI, revisiones y alias Qdrant validados en instancia aislada; 82 pruebas. [Contrato y evidencia](rag-index.md).
-- [ ] 5.7 — RAG conversacional.
+- [x] 5.7 — RAG conversacional y citas. Recall@5 12/12, precisión de citas 3/3 y abstención 2/2 en corpus sintético, con 87 pruebas. [Contrato y evidencia](rag-chat.md).
 - [ ] 5.8 — Observabilidad, integración y despliegue.
 
 Integración y despliegue pendientes de revisión, convergencia en VM y ventana autorizada.

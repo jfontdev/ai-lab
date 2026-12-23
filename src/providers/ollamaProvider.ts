@@ -32,7 +32,7 @@ const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
     const payload = {
       model,
       stream: true,
-      keep_alive: config.llamaManager ? '0' : config.keepAlive,
+      keep_alive: config.llamaManager || (conversational && chat.releaseAfterGeneration) ? '0' : config.keepAlive,
       ...(conversational
         ? {
             // Map the public conversation to Ollama's native vision and function-call shapes.

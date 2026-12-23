@@ -6,6 +6,7 @@ import { createCompletionController, createModelsController } from '../controlle
 import { authorizeChat } from '../http/auth.js';
 import { errorEnvelope, openaiMiddleware } from '../errors/openaiError.js';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_COUNT } from '../domain/vision.js';
+import { createRagService } from '../services/rag.js';
 import type { ChatService } from '../services/chat.js';
 
 /** Register the authenticated OpenAI-compatible endpoints. */
@@ -28,7 +29,7 @@ const createOpenaiRouter = (config: BackendConfig, service: ChatService, embeddi
   router.post(
     '/chat/completions',
     express.json({ limit: textBudget + encodedImageBudget }),
-    createCompletionController(config, service),
+    createCompletionController(config, service, createRagService(config, embeddings)),
   );
 
   // Embeddings use the same authentication and admission policies.

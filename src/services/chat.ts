@@ -7,6 +7,7 @@ import { MAX_STRUCTURED_OUTPUT_BYTES, validateStructuredOutput } from '../domain
 import { HttpError } from '../errors/httpError.js';
 import { metrics, type InferenceMetrics } from '../observability/metrics.js';
 import { createInferenceCoordinator } from './inferenceCoordinator.js';
+import { verifyRelease } from './embeddings.js';
 import { ChatQueue } from './chatQueue.js';
 
 export interface AppOptions {
@@ -123,6 +124,10 @@ const createChatService = (
         await onText(structuredText);
       }
     } finally {
+      if (provider.id === 'ollama' && completion?.releaseAfterGeneration) {
+        await verifyRelease(config, model);
+      }
+
       if (provider.id === 'llama.cpp') {
         // Use an independent deadline even after the client disconnects.
         // Never allow the next inference to start while the managed runner remains active.

@@ -105,6 +105,17 @@ const availableModels = async (config: BackendConfig, signal: AbortSignal) => {
     }
   }
 
+  if (config.rag && available.some(model => model.id === config.rag?.model && model.embedding)) {
+    for (const profile of profiles) {
+      if (available.some(model => model.id === profile && model.owned_by === 'ai-lab')) {
+        available.push({ id: `rag-${profile}`, object: 'model', created: 0, owned_by: 'ai-lab' });
+        if (profile === 'auto') {
+          available.push({ id: 'rag', object: 'model', created: 0, owned_by: 'ai-lab' });
+        }
+      }
+    }
+  }
+
   return available;
 };
 

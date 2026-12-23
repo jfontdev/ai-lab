@@ -11,6 +11,12 @@ ollama_model: gemma4:e4b
 backend_model_catalog: null
 # Optional complete embedding catalogue, null uses measured local reference entries.
 backend_embedding_catalog: null
+# Enable RAG only after publishing an explicitly authorized library.
+backend_rag_collection_alias: ''
+backend_rag_embedding_model: embeddinggemma:300m
+backend_rag_score_threshold: 0.35
+backend_rag_qdrant_url: http://127.0.0.1:6333
+backend_rag_qdrant_key_file: ''
 # Backend repository URL (public HTTPS).
 app_repo_url: https://github.com/jfontdev/ai-lab.git
 # Backend repository version/branch to deploy.
