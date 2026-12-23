@@ -124,7 +124,7 @@ const createEmbeddingService = (
         totalDurationNs: result.totalDurationNs,
       }));
 
-      return { model, digest: entry.digest, ...result };
+      return { model, digest: entry.digest, runtimeVersion: entry.runtimeVersion, ...result };
     } finally {
       try {
         if (dispatched) {

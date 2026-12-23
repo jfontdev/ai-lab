@@ -11,9 +11,9 @@ import { availableEntry, findEntryByTag, profileEntries } from './modelRouter.js
 const availableModels = async (config: BackendConfig, signal: AbortSignal) => {
   // Discover actual installed artifacts and check runtime compatibility for registered models.
   const models = await listModels(config, '/api/tags', signal);
-  const version = (config.catalog.models.some(entry => entry.provider === 'ollama') || config.embeddingModels.some(entry => models.some(model => model.name === entry.tag)))
-    ? await runtimeVersion(config, signal)
-    : '';
+  const hasRegisteredOllamaModel = config.catalog.models.some(entry => entry.provider === 'ollama')
+    || config.embeddingModels.some(entry => models.some(model => model.name === entry.tag));
+  const version = hasRegisteredOllamaModel ? await runtimeVersion(config, signal) : '';
 
   const eligible = models.filter(model => {
     if (findEmbedding(config, model.name)) {

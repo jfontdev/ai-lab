@@ -9,6 +9,7 @@ export interface QdrantPoint {
 
 export interface StoredPoint {
   id: string;
+  vector: number[];
   payload: Record<string, unknown>;
 }
 
@@ -82,11 +83,12 @@ const createQdrantClient = async (url: string, tokenFile: string | undefined, si
     const result = await request(collectionPath(collection) + '/points', 'POST', {
       ids,
       with_payload: true,
-      with_vector: false,
+      with_vector: true,
     });
 
     if (!Array.isArray(result) || !result.every(point =>
-      isRecord(point) && typeof point.id === 'string' && isRecord(point.payload))) {
+      isRecord(point) && typeof point.id === 'string' && isRecord(point.payload)
+      && Array.isArray(point.vector) && point.vector.every(value => typeof value === 'number' && Number.isFinite(value)))) {
       throw new Error('Invalid Qdrant retrieval response');
     }
 

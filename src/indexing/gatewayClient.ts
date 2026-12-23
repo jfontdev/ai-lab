@@ -89,6 +89,7 @@ const createGatewayClient = async (url: string, tokenFile: string | undefined, s
 
     // Detect a new artifact or catalogue change during ingestion.
     if (!isRecord(data) || data.model !== model.tag || data.model_digest !== model.digest
+        || data.model_runtime_version !== model.runtimeVersion
         || !Array.isArray(data.data) || data.data.length !== inputs.length) {
       throw new Error('Gateway embedding identity or batch mismatch');
     }

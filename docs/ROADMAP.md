@@ -115,7 +115,7 @@ Rama sugerida `feat/ansible-hardening`. Reconciliar la configuración efectiva i
 - [x] 5.3 — Registro declarativo y routing determinista, perfiles, admisión y alternativas anteriores al despacho. [Política y evidencia](model-routing.md).
 - [ ] 5.4 — Proveedor llama.cpp. Implementación y pruebas simuladas completas; Vulkan real y liberación verificados. Pendiente completar la comparación consecutiva real tras aborto por presión de swap y validar el servicio systemd en VM. [Integración y configuración](llama-provider.md).
 - [x] 5.5 — Visión local, herramientas, JSON estructurado y razonamiento. 72 pruebas y smoke real de las cuatro capacidades con E2B; restricción de compatibilidad de Ollama 0.20.5 documentada. [Contrato y límites](gateway-capabilities.md).
-- [ ] 5.6 — Embeddings e indexación documental.
+- [x] 5.6 — Embeddings e indexación documental. Dos candidatos medidos, endpoint, CLI, revisiones y alias Qdrant validados en instancia aislada; 82 pruebas. [Contrato y evidencia](rag-index.md).
 - [ ] 5.7 — RAG conversacional.
 - [ ] 5.8 — Observabilidad, integración y despliegue.
 

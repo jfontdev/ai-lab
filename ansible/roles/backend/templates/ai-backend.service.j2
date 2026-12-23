@@ -30,6 +30,9 @@ Environment=OLLAMA_MODEL={{ ollama_model }}
 {% if backend_model_catalog is not none %}
 Environment={{ ('MODEL_CATALOG_JSON=' ~ (backend_model_catalog | to_json)) | replace('%', '%%') | to_json }}
 {% endif %}
+{% if backend_embedding_catalog is not none %}
+Environment={{ ('EMBEDDING_CATALOG_JSON=' ~ (backend_embedding_catalog | to_json)) | replace('%', '%%') | to_json }}
+{% endif %}
 Environment=HOST={{ backend_bind_host }}
 Environment=PORT={{ backend_port }}
 {% if backend_llama_enabled | bool %}

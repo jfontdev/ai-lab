@@ -28,7 +28,8 @@ const text = (value: unknown): value is string =>
 
 const isEmbeddingModel = (value: unknown): value is EmbeddingModel => {
   if (!isRecord(value) || !text(value.id) || !text(value.tag)
-      || /\s/.test(value.id) || /\s/.test(value.tag) || isProfile(value.id) || isProfile(value.tag)) {
+      || /\s/.test(value.id) || /\s/.test(value.tag) || isProfile(value.id) || isProfile(value.tag)
+      || canonicalTag(value.tag) !== value.tag) {
     return false;
   }
 

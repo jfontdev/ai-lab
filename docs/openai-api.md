@@ -11,6 +11,7 @@ La fase 5.2 incorpora una API de conversación sobre Ollama, ampliada posteriorm
 | GET /v1/models/:id | Información de un modelo instalado. |
 | POST /v1/chat/completions | Conversación multivuelta, respuesta completa o streaming SSE. |
 | POST /chat | Contrato legado. |
+| POST /v1/embeddings | Embeddings de texto con modelos validados y dimensión nativa. |
 
 Los alias fast, balanced, quality y auto se pueden usar como ID de modelo. Consultar [model-routing.md](model-routing.md) para la política de selección. La admisión comprueba residencia y memoria al ejecutar la conversación. La lista de modelos representa elegibilidad estática, que puede variar respecto a la admisión en tiempo real.
 
@@ -21,6 +22,8 @@ Campos admitidos: `model`, `messages`, `stream`, `stream_options.include_usage`,
 La respuesta incluye ID, modelo resuelto, fecha Unix, choices, finish_reason y contadores de uso cuando Ollama los comunica. El límite de salida se traduce a num_predict y puede incluir tokens de pensamiento. Las respuestas en streaming incluyen el rol inicial, fragmentos de contenido, razón de finalización, uso opcional y `[DONE]`. Si faltan los contadores nativos, usage es null.
 
 El gateway utiliza el mismo HTTPS y token Bearer de la fase 4. No almacena conversaciones automáticamente. Los clientes deben enviar el historial en cada petición.
+
+La configuración y los límites de embeddings están en [rag-index.md](rag-index.md).
 
 ## Ejemplos
 

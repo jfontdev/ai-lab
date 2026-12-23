@@ -35,6 +35,7 @@ const createEmbeddingController = (
       object: 'list',
       model: result.model,
       model_digest: result.digest,
+      model_runtime_version: result.runtimeVersion,
       data: result.vectors.map((vector, index) => ({
         object: 'embedding',
         index,

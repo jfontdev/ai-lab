@@ -9,6 +9,8 @@ app_dir: "{{ app_home }}/ai-stack"
 ollama_model: gemma4:e4b
 # Optional complete model catalogue and profile mapping; null uses the compiled reference.
 backend_model_catalog: null
+# Optional complete embedding catalogue, null uses measured local reference entries.
+backend_embedding_catalog: null
 # Backend repository URL (public HTTPS).
 app_repo_url: https://github.com/jfontdev/ai-lab.git
 # Backend repository version/branch to deploy.

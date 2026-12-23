@@ -1,5 +1,6 @@
 import { CHUNK_BYTES, CHUNK_REVISION, OVERLAP_BYTES, type DocumentChunk, sha256 } from './documents.js';
 import type { EmbeddingIdentity, GatewayClient } from './gatewayClient.js';
+import { isRecord } from '../domain/record.js';
 import type { QdrantClient, QdrantPoint, StoredPoint } from './qdrantClient.js';
 
 const BATCH_SIZE = 4;
@@ -37,9 +38,8 @@ const canonicalJson = (value: unknown): string => {
     return '[' + value.map(canonicalJson).join(',') + ']';
   }
 
-  if (value !== null && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    return '{' + Object.keys(record).sort().map(key => JSON.stringify(key) + ':' + canonicalJson(record[key])).join(',') + '}';
+  if (isRecord(value)) {
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonicalJson(value[key])).join(',') + '}';
   }
 
   return JSON.stringify(value);
@@ -54,6 +54,11 @@ const verifyPoints = (expected: Map<string, Record<string, unknown>>, actual: St
     // Refuse to overwrite unknown or inconsistent existing data.
     if (!payload || found.has(point.id) || canonicalJson(payload) !== canonicalJson(point.payload)) {
       throw new Error('Stored point identity or payload does not match the corpus revision');
+    }
+
+    // A payload-only point must never be treated as a completed embedding.
+    if (point.vector.length !== payload.embeddingDimension || !point.vector.some(value => value !== 0)) {
+      throw new Error('Stored point has an invalid vector');
     }
 
     found.add(point.id);

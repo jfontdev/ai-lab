@@ -67,12 +67,16 @@ const contained = (directory: string, candidate: string): boolean => {
 
 /** Resolve the explicit corpus root against the operator-approved directories. */
 const resolveCorpusRoot = async (root: string, allowedRoots: string[]): Promise<string> => {
-  if (!allowedRoots.length || basename(root).startsWith('.')) {
+  if (!allowedRoots.length || basename(root).startsWith('.') || secretName.test(basename(root))) {
     throw new Error('An authorized visible corpus root is required');
   }
 
   const resolved = await realpath(root);
   const allowed = await Promise.all(allowedRoots.map(path => realpath(path)));
+
+  if (basename(resolved).startsWith('.') || secretName.test(basename(resolved))) {
+    throw new Error('Excluded corpus root');
+  }
 
   if (!allowed.some(path => contained(path, resolved))) {
     throw new Error('Corpus root is outside authorized directories');
@@ -150,9 +154,18 @@ const segments = (text: string, extension: string): Segment[] => {
   let lines: string[] = [];
   let section: string | undefined;
   let startLine = 1;
+  let fence: string | undefined;
 
   text.split('\n').forEach((line, index) => {
-    const heading = /^#{1,6}\s+(.+)$/.exec(line)?.[1]?.trim();
+    // A heading inside a fenced code block is still part of the current section.
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    const heading = !fence && !marker ? /^#{1,6}\s+(.+)$/.exec(line)?.[1]?.trim() : undefined;
+
+    if (marker && !fence) {
+      fence = marker;
+    } else if (marker && fence && marker[0] === fence[0] && marker.length >= fence.length) {
+      fence = undefined;
+    }
 
     if (heading) {
       if (lines.length) {
