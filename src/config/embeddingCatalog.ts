@@ -13,15 +13,15 @@ export const defaultEmbeddingCatalog: EmbeddingModel[] = [
     "dimension": 768,
     "validatedContext": 2048,
     "weightBytes": 621875917,
-    "peakVramBytes": 1137930240,
-    "estimatedRamBytes": 1342353408,
+    "peakVramBytes": 1138036736,
+    "estimatedRamBytes": 1477668864,
     "documentPrefix": "title: none | text: ",
     "queryPrefix": "task: search result | query: ",
     "benchmark": {
-      "source": "docs/PROGRESS.md: 2026-12-22 embedding evaluation",
+      "source": "benchmarks/baselines/2026-12-23-embeddings/embeddinggemma-300m.json",
       "recallAt1": 1,
       "recallAt5": 1,
-      "medianLatencyMs": 161.477
+      "medianLatencyMs": 157.434
     },
     "enabled": true,
     "compatible": true
@@ -42,10 +42,10 @@ export const defaultEmbeddingCatalog: EmbeddingModel[] = [
     "documentPrefix": "",
     "queryPrefix": "Instruct: Given a search query, retrieve relevant passages that answer the query\nQuery:",
     "benchmark": {
-      "source": "docs/PROGRESS.md: 2026-12-22 embedding evaluation",
+      "source": "benchmarks/baselines/2026-12-23-embeddings/qwen3-embedding-0.6b.json",
       "recallAt1": 0.9166666666666666,
       "recallAt5": 1,
-      "medianLatencyMs": 172.895
+      "medianLatencyMs": 170.126
     },
     "enabled": true,
     "compatible": true
