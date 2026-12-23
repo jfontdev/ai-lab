@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 import ssl
 
 from gatewayRelease import previous_entrypoint
-from backup import BACKUP_ROOT, data_source, docker_inspect, run
+from backup import OPENWEBUI_VOLUME, BACKUP_ROOT, data_source, docker_inspect, run
 
 TLS = Path('/etc/ai-lab/tls')
 UNIT = Path('/etc/systemd/system/ai-backend.service')
@@ -55,7 +55,7 @@ def check_runtime(args, release):
     if active['HostConfig']['PortBindings'] != {'6333/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '6333'}]}:
         raise RuntimeError('Qdrant is not published exclusively on loopback')
     qdrant = data_source(active, '/qdrant/storage', 'bind')
-    webui = data_source(ui, '/app/backend/data', 'volume', 'open-webui')
+    webui = data_source(ui, '/app/backend/data', 'volume', OPENWEBUI_VOLUME)
     if qdrant != Path('/home/jordi/ai-stack/qdrant_storage'):
         raise RuntimeError('Unexpected Qdrant storage bind')
     data_bytes = sum(int(run(['du', '-sb', str(path)]).stdout.split()[0]) for path in (qdrant, webui))

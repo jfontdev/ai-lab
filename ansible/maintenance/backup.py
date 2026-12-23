@@ -17,6 +17,7 @@ from urllib.request import urlopen
 
 
 BACKUP_ROOT = Path('/var/backups/ai-lab')
+OPENWEBUI_VOLUME = 'open-webui-v0.14.3'
 CONTAINERS = ('open-webui', 'qdrant')
 UNITS = ('ai-backend.service', 'ollama.service', 'ollama-warmup.service',
          'docker.service', 'ai-lab-firewall.service')
@@ -153,7 +154,7 @@ def backup(directory):
     """Capture metadata, quiesce data services, and verify archives after recovery."""
     containers = {name: docker_inspect(name) for name in CONTAINERS}
     sources = {
-        'open-webui': data_source(containers['open-webui'], '/app/backend/data', 'volume', 'open-webui'),
+        'open-webui': data_source(containers['open-webui'], '/app/backend/data', 'volume', OPENWEBUI_VOLUME),
         'qdrant': data_source(containers['qdrant'], '/qdrant/storage', 'bind'),
     }
     if sources['qdrant'] != Path('/home/jordi/ai-stack/qdrant_storage'):

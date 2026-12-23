@@ -134,3 +134,18 @@ Ramas independientes para cada componente. Migrar gradualmente el backend establ
 ## 5.9 · Consolidación del gateway
 
 Fase cerrada el 2026-12-23. Release 54c67e9 activo en producción con inferencia verificada al 100 % en GPU. El alcance comprende documentación de entrada, pruebas y CI, actualización y recuperación, catálogo, controllers, concurrencia, compatibilidad RAG, monitor de benchmarks y regresión. Consultar [PROGRESS.md](PROGRESS.md) para distinguir validaciones locales de despliegues.
+
+## Fase 6 · Asistente personal y conocimiento local
+
+Aprobada el 2026-12-23. Mantener el gateway como punto de entrada para inferencia y validar cada incremento de forma independiente antes de activarlo. Las credenciales y los documentos privados quedan fuera del repositorio.
+
+| Paso | Objetivo | Criterio de aceptación |
+|---|---|---|
+| 6.1 | [Integración de OpenWebUI](gateway-release.md#openwebui) | Ver los perfiles con prefijo, completar un chat real desde otro equipo de la LAN y correlacionar el routing y el HTTP 200 en el gateway. Mantener las conexiones anteriores. |
+| 6.1.1 | [Actualizar OpenWebUI a 0.14.3](../ansible/README.md#actualización-de-openwebui-611) | Ensayar en VM, conservar 0.8.12 y su volumen, verificar migración, acceso y conexión al gateway. |
+| 6.1.2 | [Contexto y herramientas](gateway-capabilities.md) | Usar 64K con los tres Gemma y validar las herramientas integradas de OpenWebUI. |
+| 6.2 | Biblioteca RAG inicial | Resolver la abstención pendiente, publicar un corpus autorizado en v2 y validar respuestas, fuentes y preguntas sin evidencia desde OpenWebUI. |
+| 6.3 | Indexación automática | Detectar altas, cambios y bajas, procesar sin interrumpir sesiones y poder recuperar la revisión anterior. |
+| 6.4 | Herramientas locales | Probar consultas acotadas y de solo lectura sobre servicios, recursos, documentos y mediciones. Rechazar operaciones ajenas al catálogo. |
+| 6.5 | Memoria personal | Guardar información con consentimiento explícito, separarla por usuario y permitir consulta, corrección y borrado. |
+| 6.6 | Observabilidad visual | Comparar herramientas existentes con la telemetría disponible y visualizar latencia, rendimiento, recursos y errores sin contenido privado. |

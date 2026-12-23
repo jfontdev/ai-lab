@@ -31,6 +31,9 @@ const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
     // The client-facing channel remains hidden unless the caller explicitly requests it.
     const entry = config.catalog.models.find(candidate => candidate.provider === 'ollama'
       && modelName(candidate.tag) === modelName(model));
+
+    // Unregistered tags have no measured 64K memory budget.
+    const context = entry ? config.context : Math.min(config.context, 4096);
     const think = conversational && chat.responseFormat && entry?.structuredRequiresThinking && chat.think === undefined
       ? true
       : chat.think;
@@ -74,13 +77,13 @@ const createOllamaProvider = (config: BackendConfig): InferenceProvider => ({
             ...(chat.responseFormat ? { format: chat.responseFormat.format } : {}),
             ...(think === undefined ? {} : { think }),
             options: {
-              num_ctx: config.context,
+              num_ctx: context,
               ...chat.options,
             },
           }
         : {
             prompt: chat.prompt,
-            options: { num_ctx: config.context },
+            options: { num_ctx: context },
             ...(think === undefined ? {} : { think }),
           }),
     };

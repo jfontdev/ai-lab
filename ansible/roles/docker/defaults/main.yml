@@ -10,7 +10,7 @@ openwebui_secret_key: ''
 openwebui_admin_email: ''
 openwebui_admin_password: ''
 openwebui_offline_mode: false
-openwebui_volume: open-webui
+openwebui_volume: open-webui-v0.14.3
 openwebui_ollama_base_url: http://127.0.0.1:11434
 openwebui_port: 8080
 qdrant_storage_dir: "{{ app_dir }}/qdrant_storage"
@@ -24,7 +24,7 @@ qdrant_rollback_container: qdrant-pre-rebind
 docker_grant_app_user_access: false
 # Pin the images observed on the reference host.
 qdrant_image: qdrant/qdrant@sha256:94728574965d17c6485dd361aa3c0818b325b9016dac5ea6afec7b4b2700865f
-openwebui_image: ghcr.io/open-webui/open-webui@sha256:b8095f79a6a8ffad8f830bdacc9b5b0aef805689b31bca0b065cc2424d3cfaeb
+openwebui_image: ghcr.io/open-webui/open-webui@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076
 # Reference Ubuntu 24.04 versions available in the signed Docker apt repository.
 docker_packages:
   - docker-ce=5:29.5.2-1~ubuntu.24.04~noble

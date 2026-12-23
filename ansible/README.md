@@ -119,7 +119,7 @@ Review storage, network and restart behavior in the remaining hardening steps be
 
 ## Service reconciliation and dependency installation
 
-- Existing Qdrant uses a bind mount at `qdrant_storage_dir` and publishes HTTP port `qdrant_port` (6333). Existing OpenWebUI uses the named volume `openwebui_volume` (`open-webui`) and host networking with `openwebui_ollama_base_url` set to loopback. The roles inspect image identity, data mounts, networking and the relevant endpoint settings before starting stopped containers. A mismatch fails for review instead of recreating a container. Existing container environment and credentials are preserved. Fresh OpenWebUI requires a secret of at least 32 characters supplied through a protected variable file (for example via Ansible Vault). Existing containers are not rotated by this role.
+- Existing Qdrant uses a bind mount at `qdrant_storage_dir` and publishes HTTP port `qdrant_port` (6333). Existing OpenWebUI uses the named volume `openwebui_volume` (`open-webui-v0.14.3`) and host networking with `openwebui_ollama_base_url` set to loopback. The roles inspect image identity, data mounts, networking and the relevant endpoint settings before starting stopped containers. A mismatch fails for review instead of recreating a container. Existing container environment and credentials are preserved. Fresh OpenWebUI requires a secret of at least 32 characters supplied through a protected variable file (for example via Ansible Vault). Existing containers are not rotated by this role.
 - Ollama uses the `zz-ai-lab.conf` systemd drop-in. Defaults are one loaded model, one concurrent inference, context 4096, five-minute default residency and ROCm (`ollama_vulkan: false`). The backend can override residency per request. Flash attention and KV cache type remain optional overrides. The existing base service and other drop-ins are preserved; review precedence before applying. The `ollama_gpu_groups` list grants the service account access to render/video devices.
 - `ollama_pull_models` defaults to false. When enabled, matching installed model tags are skipped, conflicting digests cause failure, missing models are pulled sequentially, and the final inventory is checked. Existing custom models are preserved.
 - `ollama_warmup_enabled` controls boot enablement and disabling an active warmup. The helper does one bounded generation only if the configured model exists and the residency check is empty. It fails on HTTP, application and incomplete-generation errors. The API residency check is a snapshot, so schedule boot warmup before external clients submit requests.
@@ -150,3 +150,17 @@ Before a remote run, obtain the host public key fingerprint from a trusted conso
 The security role and service sandbox require a privileged deployment rehearsal. Systemd unit syntax, SSH rendering and HTTPS/authentication were validated in isolation; nft kernel validation and production migration remain pending 4.4.
 
 For the initial 4.4 deployment, follow [DEPLOY.md](DEPLOY.md) and use the explicit maintenance scripts with a reviewed release checkout and agreed window.
+
+## Actualización de OpenWebUI 6.1.1
+
+El rol Docker fija el digest de 0.14.3 y rechaza sustituir un contenedor existente con otra imagen o volumen. La actualización desde 0.8.12 es una operación separada. Consultar [las migraciones de 0.9.0](https://github.com/open-webui/open-webui/releases/tag/v0.9.0), [las notas de 0.14.3](https://github.com/open-webui/open-webui/releases/tag/v0.14.3) y [la guía de actualización](https://docs.openwebui.com/getting-started/updating/).
+
+El comando siguiente sirve **solo para el salto inicial desde 0.8.12** en el host de referencia con la conexión lab guardada y la imagen por digest descargada. Ejecutarlo en una ventana autorizada, sin sesiones activas, tras comprobar el espacio libre. Detiene OpenWebUI, clona los datos, compara archivos por SHA-256, comprueba SQLite y conserva la clave de firma y la CA. El gateway, Ollama y Qdrant permanecen activos.
+
+```bash
+python3 ansible/maintenance/upgradeOpenWebUI.py --ip 192.168.1.39 --confirm-window
+```
+
+El volumen activo contiene la clave de firma en `.webui_secret_key`. Proteger sus copias como credenciales. CORS permite el origen LAN y localhost o 127.0.0.1 en los puertos 8080 y 18080. Si cambia la IP, revisar el origen junto con el certificado. La CA se instala al arrancar. La comprobación de conexión admite tanto el documento JSON de 0.8.12 como la configuración por claves de 0.14.3.
+
+En caso de fallo de verificación, el script conserva el intento fallido y reactiva la instancia anterior. Para una recuperación posterior, detener primero el acceso de usuarios y respaldar los cambios recientes. Conservar el contenedor nuevo detenido bajo otro nombre, renombrar `open-webui-pre-0143` a `open-webui` y arrancarlo con su volumen original `open-webui`. Comprobar versión, salud y acceso. Volver también a las referencias de imagen y volumen de 0.8.12 en Ansible antes de reconciliar. No arrancar la imagen antigua sobre la base migrada. Los mensajes posteriores al cambio permanecerán únicamente en el volumen nuevo.

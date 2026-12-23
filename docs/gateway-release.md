@@ -22,9 +22,56 @@ Los tiempos de `inference` conservan segundos y los contadores nativos de Ollama
 
 El contenedor de referencia utiliza red host y una versión fijada de OpenWebUI. La opción Ansible `backend_openwebui_gateway_trust=true` copia solo la CA pública a su almacén de certificados, actualiza el bundle y reinicia el contenedor cuando cambia la confianza. Comprueba HTTPS y el nombre/IP desde Python dentro del contenedor. Se conserva el volumen existente y la verificación TLS permanece activada. La versión instalada usa el almacén TLS del sistema; versiones actuales también ofrecen variables para bundles personalizados ([documentación OpenWebUI](https://docs.openwebui.com/troubleshooting/models-unreachable/)).
 
-Desde la cuenta de administración de OpenWebUI, abrir Settings → Connections → OpenAI-Compatible, introducir `https://LAN_IPV4:3000/v1` y el token Bearer del gateway, verificar y guardar. Mantener otras conexiones y añadir esta de forma gradual. Si se seleccionan modelos generativos en OpenWebUI, usar la conexión del gateway para que las solicitudes compartan su cola de inferencia. Las conexiones directas a Ollama necesitan coordinación cuando se activa llama.cpp. [Guía OpenAI-compatible](https://docs.openwebui.com/getting-started/quick-start/connect-a-provider/starting-with-openai-compatible/).
+### Alta de la conexión 6.1
 
-El ensayo `ansible/maintenance/rehearsalGateway.py` usa exclusivamente el VM `ai-lab-44-vm`. Su servidor sintético permite probar autenticación, verificación de CA, inventario y respuestas JSON/SSE a través de OpenWebUI, restaurando la configuración original de proveedores al terminar. Las inferencias GPU reales se validan por separado en el GEEKOM.
+Usar una conexión de servidor, gestionada por el administrador. El contenedor hará las llamadas HTTPS y verificará el certificado. El navegador solo necesita llegar a OpenWebUI.
+
+1. Desde un equipo de la LAN, abrir un túnel con `ssh -N -L 127.0.0.1:18080:127.0.0.1:8080 jordi@192.168.1.39` y entrar en `http://127.0.0.1:18080`. También se puede reenviar el puerto 8080 desde VS Code Remote SSH. Evitar enviar la clave por HTTP directo sobre la LAN.
+2. En **Administración → Ajustes → Conexiones**, añadir una conexión OpenAI compatible. Si la URL ya existe, revisar esa entrada para evitar duplicados. Conservar Ollama y las demás conexiones.
+3. Configurar los campos de la tabla. Verificar, guardar y actualizar el selector de modelos.
+
+| Campo | Valor en el host de referencia |
+|---|---|
+| URL base | `https://192.168.1.39:3000/v1` |
+| Autenticación | Bearer con el contenido de `/etc/ai-lab/credentials/backend-api-key`, sin anteponer la palabra Bearer. Leerlo solo en una terminal privada con sudo. |
+| Prefijo de ID | `lab`, sin punto final |
+| IDs de modelos | Dejar vacío para descubrir el inventario real. En 0.8.12 una lista manual sustituye la consulta a /models. |
+| Verificación TLS | Activada |
+
+El prefijo identifica al proveedor en el selector. OpenWebUI lo elimina antes de reenviar la petición. Por ejemplo, seleccionar `lab.fast` solicita `fast` al gateway. La conexión directa a Ollama sigue disponible y sus solicitudes quedan fuera de la cola del gateway.
+
+| Perfil | Selección con el catálogo de referencia |
+|---|---|
+| `lab.fast` | Prioriza E2B |
+| `lab.balanced` | Prioriza E4B |
+| `lab.quality` | Prioriza 26B cuando hay recursos suficientes |
+| `lab.auto` | Considera residencia, latencia estimada y calidad medida |
+
+### Chats con OpenWebUI 0.14.3
+
+Desde 6.1.2, los perfiles Gemma usan 65 536 tokens en Ollama y aceptan hasta 64 herramientas. Las descripciones y esquemas comparten el presupuesto de 64 KiB con el historial. En el ensayo con OpenWebUI 0.14.3 se recibieron 26 definiciones. Una lista vacía equivale a omitir `tools`.
+
+Tras actualizar el gateway, abrir **Administración → Ajustes → Modelos → lab.fast → Capacidades**, activar **Builtin Tools**, guardar y abrir un chat nuevo. Repetir en los perfiles que se quieran usar. Pedir la hora actual mediante `get_current_timestamp` y comprobar que el chat muestra la llamada y su resultado. OpenWebUI ejecuta las herramientas habilitadas. El gateway valida la petición y devuelve la llamada al cliente.
+
+### Validación y recuperación
+
+Desde la raíz del checkout, ejecutar esta comprobación de solo lectura en el servidor.
+
+```bash
+docker exec -i open-webui python - --ip 192.168.1.39 < ansible/maintenance/checkOpenWebUI.py
+```
+
+Comprueba TLS, salud y rechazo de inventario anónimo. Para OpenWebUI 0.8.12 y 0.14.3 con SQLite local comprueba también la URL, el estado y el prefijo guardados. La salida 0 significa configuración encontrada, 2 indica una entrada ausente, deshabilitada, duplicada o con otro prefijo y 1 indica fallo de comprobación. No consulta claves, genera texto ni acredita una sesión autenticada.
+
+Con `ollama ps` vacío y memoria disponible, abrir desde el otro equipo una conversación nueva con `lab.fast` y pedir una respuesta corta sin datos privados. Confirmar que llega la respuesta completa. Revisar los eventos de los últimos minutos en el host.
+
+```bash
+journalctl -u ai-backend --since '5 minutes ago' -o cat | grep -E '"event":"(model_routing|inference|request)"'
+```
+
+Buscar el mismo `request_id` en la selección de `fast`, la inferencia terminada y la petición a `/v1/chat/completions` con estado 200. Las tareas automáticas de título pueden generar peticiones adicionales. Si faltan eventos, revisar qué proveedor se seleccionó. Ante errores de certificado comprobar la IP y la CA del contenedor. Ante 401 comprobar la clave y la URL. Para revertir, desactivar solo la nueva conexión y seleccionar el proveedor anterior.
+
+El ensayo `ansible/maintenance/rehearsalGateway.py` está reservado a la VM desechable. Comprueba el prefijo con un modelo sintético, JSON y SSE, y restaura la configuración anterior en un bloque finally. La prueba real en la LAN sigue siendo independiente.
 
 ## Validación reproducible
 

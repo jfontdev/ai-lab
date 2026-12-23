@@ -800,3 +800,39 @@ El último --verify-only confirmó HTTPS, Bearer, inventario y residencia comple
 ### 2026-12-23 UTC · Documentación TypeScript
 
 En feat/maintenance-5.9 se amplió el JSDoc de 32 archivos de src, incluidos el comando de indexación, la cola compartida, la recuperación documental y los proveedores. La comparación con HEAD mediante el parser TypeScript sin comentarios confirmó código equivalente. npm run typecheck y npm test con OPENAI_TEST_PYTHON pasaron las 96 pruebas.
+
+## 2026-12-23 UTC · 6.1 · Integración de OpenWebUI en curso
+
+Rama `feat/openwebui-gateway` desde main 4dc330a. Incorporada la fase 6 al roadmap. [Guía de conexión](gateway-release.md#openwebui) con prefijo lab y recuperación sin cambiar el proveedor anterior. El diagnóstico `docker exec -i open-webui python - --ip 192.168.1.39 < ansible/maintenance/checkOpenWebUI.py` consulta solo salud, rechazo anónimo y metadatos de conexión en SQLite. En producción con OpenWebUI 0.8.12 y gateway 5.9 se obtuvo HTTPS 200, inventario anónimo 401 y conexión pendiente. Sin cambios en los servicios de producción.
+
+VM aislada ai-lab-44-vm con el gateway 5.8 restaurado en el ensayo anterior, proveedor sintético en loopback 18114, mínimo de RAM de 1 GiB solo en la VM, sin GPU. El ensayo con prefijo lab comprobó HTTPS, inventario autenticado, JSON y streaming SSE. Se restauró la configuración de conexiones al terminar y se apagó la VM. npm test con ambos SDK pasó 96 pruebas y python3 -m unittest discover -s ansible/maintenance pasó 18.
+
+Pendiente del alta desde la administración por elección del propietario. Validar desde otro equipo la selección de lab.fast y correlacionar el identificador de petición en el gateway 5.9 antes de cerrar 6.1.
+
+### 2026-12-23 UTC · 6.1 · Conexión guardada y tráfico de producción
+
+El diagnóstico desde OpenWebUI 0.8.12 devuelve configured con prefijo lab, HTTPS 200 y rechazo anónimo 401. El journal del gateway 5.9 muestra tres peticiones correlacionadas por request_id con política fast, gemma4:e2b, finalización stop y HTTP 200. Estos eventos no identifican el equipo cliente. El aviso de actualización a 0.14.3 no modificó la instalación. Pendiente confirmar desde qué equipo se probó la interfaz.
+
+### 2026-12-23 UTC · 6.1.1 · OpenWebUI 0.14.3 desplegado
+
+Rama feat/openwebui-gateway. Ventana autorizada tras ensayo. Imagen oficial ghcr.io/open-webui/open-webui:v0.14.3 fijada en Ansible por digest sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076. Procedimiento en [ansible/README.md](../ansible/README.md#actualización-de-openwebui-611). No había funciones ni herramientas personalizadas registradas.
+
+- VM ai-lab-44-vm. El primer intento detectó el cambio a config(key,value) de la migración 3ff2c63645b8. Se restauró automáticamente 0.8.12 y se comprobó acceso e inferencia simulada. Tras adaptar el diagnóstico, segunda migración correcta. Autenticación de administrador sintético, inventario lab, JSON y streaming verificados. Dos pases del rol docker con inventory.rehearsal.yml y el bind Qdrant existente, ambos ok=16 changed=0 failed=0. VM apagada.
+- Producción. Ejecutado upgradeOpenWebUI.py --ip 192.168.1.39 --confirm-window. Contenedor anterior detenido, clonado de volumen verificado por SHA-256, 57 migraciones, SQLite quick_check correcto antes y después, 1 usuario y 3 chats conservados. Clave de firma preservada en el volumen nuevo y CA instalada. CORS limitado a la IP LAN actual y los orígenes locales documentados. Autenticación activa y registro público cerrado.
+- Docker healthy, /api/version 0.14.3. Diagnóstico desde el contenedor configured y acceso HTTPS autenticado con la conexión guardada a /v1/models HTTP 200 para fast, balanced, quality y auto. Gateway, Ollama y Qdrant operativos. Falta confirmar una conversación desde el navegador del usuario tras el cambio. Conservar open-webui-pre-0143 detenido y el volumen open-webui original. El volumen actual es open-webui-v0.14.3. Usar los scripts de mantenimiento de esta rama para las copias posteriores porque los anteriores exigen el nombre antiguo.
+
+### 2026-12-23 UTC · 6.1.1 · Validación de herramientas en chats de navegador
+
+Dos peticiones a /v1/chat/completions devolvieron 400 antes de inferencia. El mensaje de producción no permite distinguir tipo incorrecto, lista vacía o exceso de herramientas. El middleware de OpenWebUI 0.14.3 puede añadir herramientas integradas en sesiones de navegador. Se documentó la desactivación por modelo para aislar la causa. En feat/openwebui-gateway se separaron los diagnósticos sin registrar nombres ni esquemas. npm run typecheck y npm test con ambos SDK, 97/97. Sin cambios en el gateway activo. Pendiente comprobar un chat nuevo en la interfaz.
+
+### 2026-12-23 UTC · Comparación rápida de 4K y 64K
+
+feat/openwebui-gateway. Ollama 0.20.5, Radeon 890M, 24 GiB VRAM, 7,4 GiB RAM. Una petición fría por combinación, directa a /api/chat con Gemma 4 Q4_K_M, 148 tokens reales de entrada, 48 de salida, seed 42, temperatura 0 y think false. Evidencia en ~/ai-lab-experiments/results/20261223-ctx61-50Mp con quick.py (PYTHONPATH=$PWD/benchmarks), métricas, muestras y results.csv. /api/ps confirmó 4096 y 65536 y residencia íntegra en GPU en las seis pruebas. Pico VRAM en GiB a 4K y 64K respectivamente: E2B 7,217/7,727, E4B 9,636/10,792, 26B 18,102/19,479. Sin residentes al terminar. Se midió capacidad reservada con entrada corta. No se validaron prompts largos ni herramientas. Producción sin cambios.
+
+### 2026-12-23 UTC · 6.1.2 · Gemma 64K y herramientas de OpenWebUI
+
+Rama `feat/openwebui-gateway`. Contexto de 65 536 tokens para E2B, E4B y 26B con reservas de VRAM actualizadas según el ensayo anterior. Se mantiene la comparación histórica de `gatewayEvaluate.mjs` en 4096. Se aceptan de 0 a 64 herramientas y se comprueba su tamaño antes de compilar esquemas.
+
+OpenWebUI 0.14.3 en VM envió 26 herramientas en un chat sintético con sesión. Con la VM apagada, se reutilizaron esas definiciones en el gateway local, perfil fast, petición de hora mediante get_current_timestamp, think=false, temperatura 0, semilla 42 y máximo 48 tokens. E2B devolvió HTTP 200 y la llamada correcta, 8801 tokens de entrada, 11 de salida y 15,82 s en frío. Ollama confirmó contexto 65536 y residencia completa en GPU. RAM disponible mínima 3573829632 bytes, sin aumento de swap, DIMM máximo 46,75 °C. El ensayo terminó en la llamada, sin ejecutar acciones. Pendiente comprobar la respuesta final del navegador tras desplegar.
+
+Validación con Node 26.15.1 mediante `npm run typecheck`, `npm test` (98/98) y `python3 -m unittest discover -s ansible/maintenance` (21/21). Desplegar desde un checkout separado con copia verificada de OpenWebUI y Qdrant. La ventana interrumpe ambos servicios y el backend. Conservar 5.9-54c67e9 para recuperación.
