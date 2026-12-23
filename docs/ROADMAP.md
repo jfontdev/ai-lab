@@ -133,11 +133,13 @@ Ramas independientes para cada componente. Migrar gradualmente el backend establ
 
 ## 5.9 · Consolidación del gateway
 
-Fase cerrada el 2026-12-23. Release 54c67e9 activo en producción con inferencia verificada al 100 % en GPU. El alcance comprende documentación de entrada, pruebas y CI, actualización y recuperación, catálogo, controllers, concurrencia, compatibilidad RAG, monitor de benchmarks y regresión. Consultar [PROGRESS.md](PROGRESS.md) para distinguir validaciones locales de despliegues.
+Fase cerrada el 2026-12-23. Release 54c67e9 desplegado al cierre de esa fase con inferencia verificada al 100 % en GPU. El alcance comprende documentación de entrada, pruebas y CI, actualización y recuperación, catálogo, controllers, concurrencia, compatibilidad RAG, monitor de benchmarks y regresión. Consultar [PROGRESS.md](PROGRESS.md) para distinguir validaciones locales de despliegues.
 
 ## Fase 6 · Asistente personal y conocimiento local
 
 Aprobada el 2026-12-23. Mantener el gateway como punto de entrada para inferencia y validar cada incremento de forma independiente antes de activarlo. Las credenciales y los documentos privados quedan fuera del repositorio.
+
+**6.1 a 6.1.2 completadas el 2026-12-23.** OpenWebUI 0.14.3 conectado al gateway `6.1.2-4e25b61`. El siguiente paso es 6.2, la biblioteca RAG inicial.
 
 | Paso | Objetivo | Criterio de aceptación |
 |---|---|---|
