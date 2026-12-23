@@ -7,6 +7,18 @@ app_home: "{{ ansible_user_dir | default('/home/' ~ app_user) }}"
 app_dir: "{{ app_home }}/ai-stack"
 # Default backend model sent to Ollama unless overridden.
 ollama_model: gemma4:e4b
+# Optional complete model catalogue and profile mapping; null uses the compiled reference.
+backend_model_catalog: null
+# Optional complete embedding catalogue, null uses measured local reference entries.
+backend_embedding_catalog: null
+# Enable RAG only after publishing an explicitly authorized library.
+backend_rag_collection_alias: ''
+backend_rag_embedding_model: embeddinggemma:300m
+backend_rag_score_threshold: 0.35
+backend_rag_qdrant_url: http://127.0.0.1:6333
+backend_rag_qdrant_key_file: ''
+# Install the public gateway CA in OpenWebUI during an approved window.
+backend_openwebui_gateway_trust: false
 # Backend repository URL (public HTTPS).
 app_repo_url: https://github.com/jfontdev/ai-lab.git
 # Backend repository version/branch to deploy.
@@ -24,3 +36,8 @@ backend_tls_ca_path: /etc/ai-lab/tls/ca.crt
 backend_api_key: ''
 backend_api_key_file: /etc/ai-lab/credentials/backend-api-key
 backend_health_url: "{{ 'https' if backend_tls_enabled | bool else 'http' }}://{{ '[' ~ backend_bind_host ~ ']' if ':' in backend_bind_host else backend_bind_host }}:{{ backend_port }}/health"
+# Optional isolated llama.cpp manager. Provision root-owned credential files and read-only runtime/model assets first.
+backend_llama_enabled: false
+backend_llama_manager_port: 18082
+backend_llama_manager_config_file: /etc/ai-lab/llama-manager.json
+backend_llama_manager_token_file: /etc/ai-lab/credentials/llama-manager-api-key

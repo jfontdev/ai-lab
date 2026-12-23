@@ -110,6 +110,18 @@ Rama sugerida `feat/ansible-hardening`. Reconciliar la configuración efectiva i
 
 ## Fase 5 · Gateway TypeScript, compatibilidad OpenAI, routing y RAG (0.4.0+)
 
+- [x] 5.1 — Migración a TypeScript estricto y compilación Ansible. Validación de tipos, 29 pruebas y sintaxis Ansible local/remota.
+- [x] 5.2 — API OpenAI de texto, inventario de modelos, streaming y respuestas completas. 39 pruebas con los SDK oficiales y proveedor simulado, más smoke test real E2B. [Contrato y ejemplos](openai-api.md).
+- [x] 5.3 — Registro declarativo y routing determinista, perfiles, admisión y alternativas anteriores al despacho. [Política y evidencia](model-routing.md).
+- [x] 5.4 — Proveedor llama.cpp. Implementación, pruebas simuladas y secuencia real Vulkan/Ollama con liberación completa verificadas en 5.8. Unidad opcional deshabilitada hasta aprovisionar sus credenciales y artefactos. [Integración y configuración](llama-provider.md).
+- [x] 5.5 — Visión local, herramientas, JSON estructurado y razonamiento. 72 pruebas y smoke real de las cuatro capacidades con E2B; restricción de compatibilidad de Ollama 0.20.5 documentada. [Contrato y límites](gateway-capabilities.md).
+- [x] 5.6 — Embeddings e indexación documental. Dos candidatos medidos, endpoint, CLI, revisiones y alias Qdrant validados en instancia aislada; 82 pruebas. [Contrato y evidencia](rag-index.md).
+- [x] 5.7 — RAG conversacional y citas. Recall@5 12/12, precisión de citas 3/3 y abstención 2/2 en corpus sintético, con 87 pruebas. [Contrato y evidencia](rag-chat.md).
+- [x] 5.8 — Observabilidad, integración y despliegue. Release `29e2ff7` desplegado y verificado, backup de producción válido, segunda convergencia sin cambios y smoke GPU exitoso tras reintento. OpenWebUI confía en la CA; conexión administrativa y comprobación desde otro cliente físico LAN pendientes del propietario. [Contrato y evidencia](gateway-release.md).
+
+Gateway 0.4 desplegado en 192.168.1.39:3000 con HTTPS/Bearer. Conservar backup y release anterior hasta aceptar la recuperación.
+
+
 Ramas independientes para cada componente. Migrar gradualmente el backend estable a TypeScript con interfaces tipadas de proveedor, modelos, eventos y métricas. Construir y probar por separado antes de cambiar el servicio activo.
 
 - Gateway con `GET /v1/models` y `POST /v1/chat/completions` (stream y no stream), errores, usage, IDs, finish reasons y cierre `[DONE]` compatibles con clientes OpenAI. Compatibilidad incremental con el contrato anterior de `/chat`, tests de SDK y cliente OpenWebUI.
@@ -118,3 +130,7 @@ Ramas independientes para cada componente. Migrar gradualmente el backend establ
 - Observabilidad mediante métricas de tiempo, tokens, cola, errores, cancelación, modelo y backend, sin prompts ni credenciales. Documentar fallos recuperables, rollback y operación.
 
 **Salida:** clientes existentes funcionales, API interoperable, selección justificable de modelo y RAG verificable con corpus de evaluación local.
+
+## 5.9 · Consolidación del gateway
+
+Fase cerrada el 2026-12-23. Release 54c67e9 activo en producción con inferencia verificada al 100 % en GPU. El alcance comprende documentación de entrada, pruebas y CI, actualización y recuperación, catálogo, controllers, concurrencia, compatibilidad RAG, monitor de benchmarks y regresión. Consultar [PROGRESS.md](PROGRESS.md) para distinguir validaciones locales de despliegues.

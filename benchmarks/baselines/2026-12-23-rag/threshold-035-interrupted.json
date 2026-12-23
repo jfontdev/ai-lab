@@ -1,0 +1,214 @@
+{
+  "threshold": 0.35,
+  "initial": {
+    "ram": 5329874944,
+    "swap": 141205504,
+    "dimm": 44750
+  },
+  "retrieval": [
+    {
+      "query": {
+        "text": "¿Qué base de datos permite recuperar documentos comparando embeddings?",
+        "relevant": "d1"
+      },
+      "hits": [
+        {
+          "path": "d1.txt",
+          "score": 0.50025225
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "Which local inference runtime uses AMD GPU acceleration?",
+        "relevant": "d2"
+      },
+      "hits": [
+        {
+          "path": "d2.txt",
+          "score": 0.38569197
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "¿Cómo se envía la credencial de autenticación de la API?",
+        "relevant": "d3"
+      },
+      "hits": [
+        {
+          "path": "d3.txt",
+          "score": 0.40535462
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "¿Qué componente puede terminar una conexión HTTPS y reenviar la petición?",
+        "relevant": "d4"
+      },
+      "hits": [
+        {
+          "path": "d4.txt",
+          "score": 0.57383054
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "What database feature provides ACID guarantees?",
+        "relevant": "d5"
+      },
+      "hits": [
+        {
+          "path": "d5.txt",
+          "score": 0.43774348
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "How does Node handle asynchronous input and output?",
+        "relevant": "d6"
+      },
+      "hits": [
+        {
+          "path": "d6.txt",
+          "score": 0.61197615
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "Busca una función recursiva para calcular la sucesión de Fibonacci.",
+        "relevant": "d7"
+      },
+      "hits": [
+        {
+          "path": "d7.txt",
+          "score": 0.5419779
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "Find code that locates a target in a sorted array by repeatedly halving the range.",
+        "relevant": "d8"
+      },
+      "hits": [
+        {
+          "path": "d8.txt",
+          "score": 0.46886146
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "¿Cómo crear un checkout Git independiente sin duplicar historia?",
+        "relevant": "d9"
+      },
+      "hits": [
+        {
+          "path": "d9.txt",
+          "score": 0.6474824
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "How do plants convert sunlight into chemical energy?",
+        "relevant": "d10"
+      },
+      "hits": [
+        {
+          "path": "d10.txt",
+          "score": 0.6263473
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "¿Cómo conservar datos tras reemplazar un contenedor?",
+        "relevant": "d11"
+      },
+      "hits": [
+        {
+          "path": "d11.txt",
+          "score": 0.54317105
+        }
+      ]
+    },
+    {
+      "query": {
+        "text": "Find JavaScript code that waits until calls stop before invoking a function.",
+        "relevant": "d12"
+      },
+      "hits": [
+        {
+          "path": "d12.txt",
+          "score": 0.41027257
+        },
+        {
+          "path": "d6.txt",
+          "score": 0.396811
+        }
+      ]
+    }
+  ],
+  "answers": [
+    {
+      "query": {
+        "text": "¿Cómo se envía la credencial de autenticación de la API?",
+        "relevant": "d3"
+      },
+      "status": 200,
+      "answer": "La autenticación Bearer requiere un token en la cabecera Authorization [S1].\n\nSources:\n[S1] \"d3.txt\", lines 1–1",
+      "usage": {
+        "prompt_tokens": 110,
+        "completion_tokens": 19,
+        "total_tokens": 129
+      },
+      "abstained": false,
+      "citedPaths": [
+        "d3.txt"
+      ]
+    }
+  ],
+  "index": {
+    "alias": "ai_lab_rag_evaluation",
+    "collection": "ai_lab_rag_evaluation_v1_85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1_768_4ff8383c7ab54d21cc032fcd68565d07d98f35ab0126ca754c9d1a16286568f6",
+    "revision": "4ff8383c7ab54d21cc032fcd68565d07d98f35ab0126ca754c9d1a16286568f6",
+    "model": "embeddinggemma:300m",
+    "dimension": 768,
+    "chunks": 12,
+    "inserted": 12,
+    "reused": 0
+  },
+  "resources": {
+    "minRam": 3720163328,
+    "peakSwap": 418021376,
+    "peakDimm": 46500,
+    "residents": [
+      {
+        "name": "gemma4:e2b",
+        "model": "gemma4:e2b",
+        "size": 7716247936,
+        "digest": "7fbdbf8f5e45a75bb122155ed546e765b4d9c53a1285f62fd9f506baa1c5a47e",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "gemma4",
+          "families": [
+            "gemma4"
+          ],
+          "parameter_size": "5.1B",
+          "quantization_level": "Q4_K_M"
+        },
+        "expires_at": "2026-12-23T10:37:47.365065722Z",
+        "size_vram": 7716247936,
+        "context_length": 4096
+      }
+    ]
+  },
+  "failure": "Memory or thermal pressure: swap growth exceeded 256 MiB; Ollama subsequently verified empty."
+}

@@ -1,0 +1,43 @@
+[Unit]
+Description=AI Lab llama.cpp management service
+After=network-online.target ollama.service
+Wants=network-online.target ollama.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=ai-lab-llama
+SupplementaryGroups=render video
+RuntimeDirectory=ai-lab-llama
+RuntimeDirectoryMode=0700
+WorkingDirectory=/run/ai-lab-llama
+BindReadOnlyPaths={{ app_dir }}/dist:/run/ai-lab-llama/dist
+BindReadOnlyPaths={{ app_dir }}/package.json:/run/ai-lab-llama/package.json
+BindReadOnlyPaths={{ app_dir }}/node_modules:/run/ai-lab-llama/node_modules
+LoadCredential=manager-config:{{ backend_llama_manager_config_file }}
+LoadCredential=manager-token:{{ backend_llama_manager_token_file }}
+Environment=LLAMA_MANAGER_CONFIG_FILE=%d/manager-config
+Environment=LLAMA_MANAGER_TOKEN_FILE=%d/manager-token
+Environment=NODE_ENV=production
+ExecStart={{ node_bin_dir }}/node /run/ai-lab-llama/dist/management/llamaManager.js
+Restart=on-failure
+KillMode=control-group
+TimeoutStopSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/dri/renderD128 rw
+DeviceAllow=/dev/kfd rw
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,30 @@
+{
+  "documents": [
+    {"id":"d1","text":"Qdrant almacena vectores y permite buscar documentos mediante similitud coseno."},
+    {"id":"d2","text":"Ollama sirve modelos locales y utiliza ROCm para descargar capas a la Radeon 890M."},
+    {"id":"d3","text":"La autenticación Bearer requiere un token en la cabecera Authorization."},
+    {"id":"d4","text":"A reverse proxy sends HTTP requests to a backend and can terminate TLS connections."},
+    {"id":"d5","text":"A PostgreSQL transaction guarantees atomicity, consistency, isolation and durability."},
+    {"id":"d6","text":"The Node.js event loop processes callbacks and asynchronous I/O without blocking on network requests."},
+    {"id":"d7","text":"function fibonacci(n) { return n <= 1 ? n : fibonacci(n - 1) + fibonacci(n - 2); }"},
+    {"id":"d8","text":"def binary_search(values, target):\n    lo, hi = 0, len(values) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if values[mid] == target: return mid\n        if values[mid] < target: lo = mid + 1\n        else: hi = mid - 1\n    return -1"},
+    {"id":"d9","text":"git worktree add creates a separate checkout while keeping Git history shared."},
+    {"id":"d10","text":"La fotosíntesis transforma la luz solar en energía química en las plantas."},
+    {"id":"d11","text":"Docker volumes persist data across container restarts and replacements."},
+    {"id":"d12","text":"function debounce(fn, ms) { let timer; return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); }; }"}
+  ],
+  "queries": [
+    {"text":"¿Qué base de datos permite recuperar documentos comparando embeddings?","relevant":"d1"},
+    {"text":"Which local inference runtime uses AMD GPU acceleration?","relevant":"d2"},
+    {"text":"¿Cómo se envía la credencial de autenticación de la API?","relevant":"d3"},
+    {"text":"¿Qué componente puede terminar una conexión HTTPS y reenviar la petición?","relevant":"d4"},
+    {"text":"What database feature provides ACID guarantees?","relevant":"d5"},
+    {"text":"How does Node handle asynchronous input and output?","relevant":"d6"},
+    {"text":"Busca una función recursiva para calcular la sucesión de Fibonacci.","relevant":"d7"},
+    {"text":"Find code that locates a target in a sorted array by repeatedly halving the range.","relevant":"d8"},
+    {"text":"¿Cómo crear un checkout Git independiente sin duplicar historia?","relevant":"d9"},
+    {"text":"How do plants convert sunlight into chemical energy?","relevant":"d10"},
+    {"text":"¿Cómo conservar datos tras reemplazar un contenedor?","relevant":"d11"},
+    {"text":"Find JavaScript code that waits until calls stop before invoking a function.","relevant":"d12"}
+  ]
+}

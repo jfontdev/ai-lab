@@ -6,6 +6,12 @@ The format follows Keep a Changelog style and uses Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
+- TypeScript gateway, OpenAI-compatible chat and embeddings, model routing, optional llama.cpp manager, vision, tools, structured output, versioned indexing and conversational RAG.
+- Correlated request telemetry, memory sampling, OpenWebUI gateway CA provisioning, same-CA certificate renewal, and later-release deployment and rollback.
+- Verified isolated VM convergence, OpenWebUI integration and sequential ROCm/Vulkan gateway inference. Production deployment verified with a quiescent backup, zero-change second convergence and real GPU smoke. OpenWebUI trusts the gateway CA.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

@@ -67,6 +67,8 @@
       - gnupg
       - lsb-release
       - python3-docker
+      - poppler-utils
+      - util-linux
     state: present
   become: yes
 

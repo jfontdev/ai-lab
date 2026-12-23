@@ -225,7 +225,7 @@
   register: backend_express_package
 
 - name: Install Node.js dependencies when inputs changed
-  ansible.builtin.command: "{{ node_bin_dir }}/npm ci --omit=dev"
+  ansible.builtin.command: "{{ node_bin_dir }}/npm ci --include=dev"
   environment:
     PATH: "{{ node_bin_dir }}:/usr/local/bin:/usr/bin:/bin"
   args:
@@ -248,21 +248,68 @@
 # Detect edits to the local checkout as well as remote code updates.
 - name: Read backend entrypoint checksum
   ansible.builtin.stat:
-    path: "{{ app_dir }}/server.js"
+    path: "{{ app_dir }}/tsconfig.json"
     checksum_algorithm: sha256
   register: backend_entrypoint
 
 - name: Read backend library checksums
   ansible.builtin.find:
-    paths: "{{ app_dir }}/lib"
-    patterns: '*.js'
+    paths: "{{ app_dir }}/src"
+    patterns: '*.ts'
     recurse: true
     get_checksum: true
   register: backend_libraries
 
+- name: Compute backend build fingerprint
+  ansible.builtin.set_fact:
+    backend_build_fingerprint: "{{ ([backend_dependency_fingerprint, backend_entrypoint.stat.checksum] + (backend_libraries.files | sort(attribute='path') | map(attribute='path') | list) + (backend_libraries.files | sort(attribute='path') | map(attribute='checksum') | list)) | join(':') | hash('sha256') }}"
+
+- name: Check compiled release stamp
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/dist/.build-current"
+    checksum_algorithm: sha256
+  register: backend_build_stamp
+
+- name: Check compiled backend entrypoint
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/dist/server.js"
+  register: backend_compiled_entrypoint
+
+- name: Decide whether the current output matches the source
+  ansible.builtin.set_fact:
+    backend_rebuild: >-
+      {{ backend_build_stamp.stat.checksum | default('') != (backend_build_fingerprint | hash('sha256'))
+         or not backend_compiled_entrypoint.stat.exists or backend_npm_install.changed | default(false) }}
+
+- name: Invalidate the previous build before writing any output
+  ansible.builtin.file:
+    path: "{{ app_dir }}/dist/.build-current"
+    state: absent
+  become_user: "{{ app_user }}"
+  when: not ansible_check_mode and backend_rebuild
+
+- name: Build backend when sources or dependencies change
+  ansible.builtin.command: "{{ node_bin_dir }}/npm run build"
+  environment:
+    PATH: "{{ node_bin_dir }}:/usr/local/bin:/usr/bin:/bin"
+  args:
+    chdir: "{{ app_dir }}"
+  become_user: "{{ app_user }}"
+  register: backend_build
+  notify: Restart ai-backend
+  when: not ansible_check_mode and backend_rebuild
+
+- name: Record successful backend build
+  ansible.builtin.copy:
+    content: "{{ backend_build_fingerprint }}"
+    dest: "{{ app_dir }}/dist/.build-current"
+    mode: '0644'
+  become_user: "{{ app_user }}"
+  when: backend_build.changed | default(false)
+
 - name: Compute backend deployment fingerprint
   ansible.builtin.set_fact:
-    backend_deployment_fingerprint: "{{ ([app_dir, backend_dependency_fingerprint, backend_credential_fingerprint, backend_entrypoint.stat.checksum, (lookup('ansible.builtin.template', 'ai-backend.service.j2') | hash('sha256'))] + (backend_libraries.files | sort(attribute='path') | map(attribute='path') | list) + (backend_libraries.files | sort(attribute='path') | map(attribute='checksum') | list)) | join(':') | hash('sha256') }}"
+    backend_deployment_fingerprint: "{{ ([app_dir, backend_dependency_fingerprint, backend_credential_fingerprint, backend_build_fingerprint, (lookup('ansible.builtin.template', 'ai-backend.service.j2') | hash('sha256'))] + (backend_libraries.files | sort(attribute='path') | map(attribute='path') | list) + (backend_libraries.files | sort(attribute='path') | map(attribute='checksum') | list)) | join(':') | hash('sha256') }}"
 
 - name: Create backend state directory
   ansible.builtin.file:
@@ -290,6 +337,87 @@
   notify: Restart ai-backend
   when: (backend_deployed.content | default('') | b64decode | trim) != backend_deployment_fingerprint
 
+# The optional GPU manager has its own identity and protected credentials.
+- name: Inspect llama manager credential files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - "{{ backend_llama_manager_config_file }}"
+    - "{{ backend_llama_manager_token_file }}"
+  register: backend_llama_credentials
+  when: backend_llama_enabled | bool
+  no_log: true
+
+- name: Require protected llama manager credential files
+  ansible.builtin.assert:
+    that:
+      - backend_llama_credentials.results | selectattr('stat.exists') | list | length == 2
+      - backend_llama_credentials.results | selectattr('stat.isreg', 'defined') | selectattr('stat.isreg') | list | length == 2
+      - backend_llama_credentials.results | selectattr('stat.uid', 'defined') | selectattr('stat.uid', 'equalto', 0) | list | length == 2
+      - backend_llama_credentials.results | selectattr('stat.mode', 'defined') | selectattr('stat.mode', 'in', ['0400', '0600']) | list | length == 2
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  no_log: true
+
+- name: Read protected llama manager configuration
+  ansible.builtin.slurp:
+    src: "{{ backend_llama_manager_config_file }}"
+  register: backend_llama_config
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  no_log: true
+
+- name: Verify configured manager port
+  ansible.builtin.assert:
+    that:
+      - (backend_llama_config.content | b64decode | from_json).port | int == backend_llama_manager_port | int
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  no_log: true
+
+- name: Render llama manager systemd unit
+  ansible.builtin.template:
+    src: ai-lab-llama.service.j2
+    dest: /etc/systemd/system/ai-lab-llama.service
+    owner: root
+    group: root
+    mode: '0644'
+  when: backend_llama_enabled | bool
+  notify:
+    - Reload backend systemd
+    - Restart llama manager
+
+- name: Detect llama manager release or credential changes
+  ansible.builtin.set_fact:
+    backend_llama_fingerprint: "{{ ([backend_build_fingerprint, lookup('ansible.builtin.template', 'ai-lab-llama.service.j2') | hash('sha256')] + (backend_llama_credentials.results | map(attribute='stat.checksum') | list)) | join(':') | hash('sha256') }}"
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  no_log: true
+
+- name: Record llama manager deployment fingerprint
+  ansible.builtin.copy:
+    content: "{{ backend_llama_fingerprint }}\n"
+    dest: /var/lib/ai-lab/backend/llama-manager
+    owner: root
+    group: root
+    mode: '0644'
+  when: backend_llama_enabled | bool and not ansible_check_mode
+  notify:
+    - Restart llama manager
+    - Restart ai-backend
+
+- name: Inspect optional manager unit when disabled
+  ansible.builtin.stat:
+    path: /etc/systemd/system/ai-lab-llama.service
+  register: backend_llama_unit
+  when: not backend_llama_enabled | bool
+
+- name: Stop and disable previously configured manager when opted out
+  ansible.builtin.systemd:
+    name: ai-lab-llama
+    state: stopped
+    enabled: false
+  when:
+    - not backend_llama_enabled | bool
+    - backend_llama_unit.stat.exists | default(false)
+
 # Render backend systemd unit with host-specific variables.
 - name: Render ai-backend systemd service
   template:
@@ -306,6 +434,13 @@
 # Apply unit changes and code changes before checking the endpoint.
 - name: Apply backend service handlers
   ansible.builtin.meta: flush_handlers
+
+- name: Enable and start optional llama manager
+  ansible.builtin.systemd:
+    name: ai-lab-llama
+    enabled: true
+    state: started
+  when: backend_llama_enabled | bool
 
 - name: Enable and start ai-backend service
   ansible.builtin.systemd:
@@ -334,3 +469,8 @@
     group: root
     mode: '0644'
   when: not ansible_check_mode
+
+
+- name: Configure OpenWebUI gateway trust
+  ansible.builtin.import_tasks: openwebuiTrust.yml
+  when: backend_openwebui_gateway_trust | bool and not ansible_check_mode
