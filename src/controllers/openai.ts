@@ -9,6 +9,7 @@ import { handleOpenaiError } from '../errors/openaiError.js';
 import { writeSse } from '../http/sse.js';
 import type { ChatService } from '../services/chat.js';
 import { availableModels } from '../services/models.js';
+import { findEmbedding } from '../services/embeddings.js';
 import { findEntry } from '../services/modelRouter.js';
 import { modelName } from '../providers/ollama.js';
 
@@ -221,7 +222,7 @@ const createModelsController = (config: BackendConfig): RequestHandler<{ id?: st
       res.json({ object: 'list', data: models });
     } else {
       // Resolve configured IDs and canonical provider tags, keeping profile aliases exact.
-      const registered = findEntry(config, id);
+      const registered = findEntry(config, id) ?? findEmbedding(config, id);
       const match = models.find(model =>
         model.id === id ||
         (model.owned_by !== 'ai-lab' && modelName(model.id) === modelName(registered?.id ?? id)),

@@ -218,6 +218,8 @@ const checkedFetch = async (
   return response;
 };
 
+type AdmissionIdentity = Pick<ModelEntry, 'provider' | 'enabled' | 'compatible' | 'digest' | 'weightBytes' | 'quantization' | 'estimatedRamBytes' | 'peakVramBytes'>;
+
 export interface OllamaModel {
   /** Model tag. */
   name: string;
@@ -295,7 +297,7 @@ const checkInstalledModel = (
   config: BackendConfig,
   requested: string,
   models: OllamaModel[],
-  entry?: ModelEntry,
+  entry?: AdmissionIdentity,
 ): OllamaModel & { size: number } => {
   const canonical = modelName(requested);
 
@@ -350,7 +352,7 @@ const admitModel = async (
   getAvailableMemory = availableMemory,
   getAvailableVram = availableVram,
   inventory: ModelInventory = {},
-  entry?: ModelEntry,
+  entry?: AdmissionIdentity,
   additionalMemory = { ram: 0, vram: 0 },
 ): Promise<string> => {
   const canonical = modelName(requested);

@@ -11,7 +11,8 @@
     "test": "npm run build && node --test",
     "start": "node dist/server.js",
     "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "index:documents": "node dist/cli/indexDocuments.js"
   },
   "author": "Jordi Font",
   "license": "ISC",

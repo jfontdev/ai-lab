@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { llamaReference } from './llamaCatalog.js';
+import { defaultEmbeddingCatalog } from './embeddingCatalog.js';
+import { parseEmbeddingCatalog, type EmbeddingModel } from '../domain/embeddingModel.js';
 import { defaultCatalog } from './modelCatalog.js';
 import { parseCatalog, type ModelCatalog } from '../domain/modelCatalog.js';
 import { modelName } from '../providers/ollama.js';
@@ -12,6 +14,7 @@ export interface BackendConfig {
   llamaManager: { url: URL; token: string } | null;
   /** Validated model catalogue and routing policies. */
   catalog: ModelCatalog;
+  embeddingModels: EmbeddingModel[];
   /** HTTP listening address. */
   host: string;
   /** HTTP listening port. */
@@ -187,9 +190,21 @@ const loadConfig = (env: NodeJS.ProcessEnv = process.env): BackendConfig => {
     ? reference
     : JSON.parse(env.MODEL_CATALOG_JSON));
 
+  const embeddingModels = parseEmbeddingCatalog(env.EMBEDDING_CATALOG_JSON === undefined
+    ? defaultEmbeddingCatalog
+    : JSON.parse(env.EMBEDDING_CATALOG_JSON));
+
+  // Keep the public model names unambiguous between inference tasks.
+  if (embeddingModels.some(embedding => catalog.models.some(model =>
+    [modelName(model.id), modelName(model.tag)].some(name =>
+      name === modelName(embedding.id) || name === modelName(embedding.tag))))) {
+    throw new Error('Embedding catalogue conflicts with generation catalogue');
+  }
+
   return {
     host,
     catalog,
+    embeddingModels,
     llamaManager,
     ...securitySettings(env, host),
     port: integerSetting(env, 'PORT', 3000, 1, 65535),

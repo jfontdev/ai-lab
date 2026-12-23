@@ -25,9 +25,9 @@ interface ChatOutput {
 const createChatService = (
   config: BackendConfig,
   { getAvailableMemory, getAvailableVram }: AppOptions = {},
+  queue = new ChatQueue(config.queueLimit),
 ) => {
-  // Both HTTP contracts share this single queue for model admission and generation.
-  const queue = new ChatQueue(config.queueLimit);
+  // The application also shares this queue with the embedding service.
   const coordinator = createInferenceCoordinator(config, { getAvailableMemory, getAvailableVram });
 
   /** Runs admitted inference and reports output through transport-independent callbacks. */

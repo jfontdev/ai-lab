@@ -133,6 +133,11 @@ const routeModel = async (
 ): Promise<string> => {
   const requested = chat.model;
 
+  // Embedding-only models cannot be used for chat generation.
+  if (config.embeddingModels.some(entry => entry.id === requested || modelName(entry.tag) === modelName(requested))) {
+    throw new HttpError(422, 'Model supports embeddings, not chat generation');
+  }
+
   // An explicit model must retain its identity, even when admission fails.
   if (!isProfile(requested)) {
     const entry = findEntry(config, requested);

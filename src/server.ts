@@ -5,6 +5,8 @@ import { createServer as createHttpsServer, type Server as HttpsServer } from 'n
 import { pathToFileURL } from 'node:url';
 import { loadConfig, type BackendConfig } from './config/backend.js';
 import { createChatService, type AppOptions } from './services/chat.js';
+import { ChatQueue } from './services/chatQueue.js';
+import { createEmbeddingService } from './services/embeddings.js';
 import { createChatRouter } from './routers/chat.js';
 import { createOpenaiRouter } from './routers/openai.js';
 import { healthRouter } from './routers/health.js';
@@ -22,11 +24,13 @@ const createApp = (config = loadConfig(), options: AppOptions = {}): Express => 
   // Liveness is public and does not require the inference provider to be running.
   app.use(healthRouter);
 
-  // Construct one shared service so both chat APIs coordinate model admission.
-  const service = createChatService(config, options);
+  // Share one inference slot across generation and embeddings.
+  const queue = new ChatQueue(config.queueLimit);
+  const service = createChatService(config, options, queue);
+  const embeddings = createEmbeddingService(config, queue, options);
 
   app.use(createChatRouter(config, service));
-  app.use('/v1', createOpenaiRouter(config, service));
+  app.use('/v1', createOpenaiRouter(config, service, embeddings));
 
   // Register the default error middleware after all routes.
   app.use(handleError);

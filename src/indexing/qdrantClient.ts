@@ -1,0 +1,155 @@
+import { readFile } from 'node:fs/promises';
+import { isRecord } from '../domain/record.js';
+
+export interface QdrantPoint {
+  id: string;
+  vector: number[];
+  payload: Record<string, unknown>;
+}
+
+export interface StoredPoint {
+  id: string;
+  payload: Record<string, unknown>;
+}
+
+/** Qdrant REST adapter scoped to local versioned collections. */
+const createQdrantClient = async (url: string, tokenFile: string | undefined, signal: AbortSignal) => {
+  const base = new URL(url);
+
+  if (base.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(base.hostname)
+      || base.username || base.password || base.search || base.hash) {
+    throw new Error('Qdrant must use a local loopback HTTP origin');
+  }
+
+  const token = tokenFile ? (await readFile(tokenFile, 'utf8')).trim() : undefined;
+
+  const request = async (
+    path: string,
+    method = 'GET',
+    body?: object,
+    allowMissing = false,
+  ): Promise<unknown> => {
+    const response = await fetch(new URL(path, base), {
+      method,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+      redirect: 'error',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'api-key': token } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+    if (allowMissing && response.status === 404) {
+      await response.body?.cancel();
+      return null;
+    }
+
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Qdrant returned HTTP ${response.status}`);
+    }
+
+    const data: unknown = await response.json();
+
+    if (!isRecord(data) || data.status !== 'ok' || !('result' in data)) {
+      throw new Error('Invalid Qdrant response');
+    }
+
+    return data.result;
+  };
+
+  const collectionPath = (collection: string) => `/collections/${encodeURIComponent(collection)}`;
+
+  const ensureCollection = async (collection: string, dimension: number): Promise<void> => {
+    const path = collectionPath(collection);
+    let state = await request(path, 'GET', undefined, true);
+
+    // Reuse a partially indexed revision without clearing existing points.
+    if (state === null) {
+      await request(path, 'PUT', { vectors: { size: dimension, distance: 'Cosine' } });
+      state = await request(path);
+    }
+
+    if (!isRecord(state) || !isRecord(state.config) || !isRecord(state.config.params)
+        || !isRecord(state.config.params.vectors) || state.config.params.vectors.size !== dimension
+        || state.config.params.vectors.distance !== 'Cosine') {
+      throw new Error('Existing collection has an incompatible vector configuration');
+    }
+  };
+
+  const retrieve = async (collection: string, ids: string[]): Promise<StoredPoint[]> => {
+    const result = await request(collectionPath(collection) + '/points', 'POST', {
+      ids,
+      with_payload: true,
+      with_vector: false,
+    });
+
+    if (!Array.isArray(result) || !result.every(point =>
+      isRecord(point) && typeof point.id === 'string' && isRecord(point.payload))) {
+      throw new Error('Invalid Qdrant retrieval response');
+    }
+
+    return result;
+  };
+
+  const upsert = async (collection: string, points: QdrantPoint[]): Promise<void> => {
+    const result = await request(collectionPath(collection) + '/points?wait=true', 'PUT', { points });
+
+    // Pending writes cannot be used to publish a revision.
+    if (!isRecord(result) || result.status !== 'completed') {
+      throw new Error('Qdrant did not complete the point upsert');
+    }
+  };
+
+  const count = async (collection: string): Promise<number> => {
+    const result = await request(collectionPath(collection) + '/points/count', 'POST', { exact: true });
+
+    if (!isRecord(result) || typeof result.count !== 'number' || !Number.isSafeInteger(result.count)) {
+      throw new Error('Invalid Qdrant point count');
+    }
+
+    return result.count;
+  };
+
+  const aliasTarget = async (alias: string): Promise<string | null> => {
+    const result = await request('/aliases');
+
+    if (!isRecord(result) || !Array.isArray(result.aliases)
+        || !result.aliases.every(item => isRecord(item) && typeof item.alias_name === 'string' && typeof item.collection_name === 'string')) {
+      throw new Error('Invalid Qdrant alias inventory');
+    }
+
+    return result.aliases.find(item => item.alias_name === alias)?.collection_name ?? null;
+  };
+
+  const activate = async (alias: string, collection: string): Promise<void> => {
+    const previous = await aliasTarget(alias);
+
+    if (previous === collection) {
+      return;
+    }
+
+    // Only manage aliases previously owned by this namespace.
+    if (previous && !previous.startsWith(alias + '_v')) {
+      throw new Error('Alias points to an unrelated collection');
+    }
+
+    const actions = [
+      ...(previous ? [{ delete_alias: { alias_name: alias } }] : []),
+      { create_alias: { alias_name: alias, collection_name: collection } },
+    ];
+
+    // Atomic alias replacement preserves the previous collection for recovery.
+    await request('/collections/aliases', 'POST', { actions });
+
+    if (await aliasTarget(alias) !== collection) {
+      throw new Error('Collection alias activation was not verified');
+    }
+  };
+
+  return { ensureCollection, retrieve, upsert, count, aliasTarget, activate };
+};
+
+export { createQdrantClient };
+export type QdrantClient = Awaited<ReturnType<typeof createQdrantClient>>;
