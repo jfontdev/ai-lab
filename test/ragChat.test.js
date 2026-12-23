@@ -54,6 +54,7 @@ const fixture = async (t, options = {}) => {
     calls.push('generate');
     assert.equal(residents.length, 0);
     assert.equal(body.keep_alive, '0');
+    assert.equal(body.think, false);
     assert.match(body.messages[0].content, /token Bearer/);
     res.end(JSON.stringify({message: {content: options.answer ?? 'Usa un token Bearer [S1].'}, done: false}) + '\n' + JSON.stringify({done: true, done_reason: 'stop', message: {content: ''}}) + '\n');
   }), t);
@@ -96,6 +97,35 @@ describe('Conversational RAG', () => {
     assert.ok(stream.includes(abstention));
     assert.ok(stream.includes('[DONE]'));
     assert.ok(!calls.includes('generate'));
+  });
+
+  it('Given a cited refusal, when streaming, then omit the misleading source from case 7', async t => {
+    const answer = 'No hay información disponible sobre cuántos vectores contiene la colección de Qdrant [S1].';
+    const {complete} = await fixture(t, {answer});
+
+    const stream = await (await complete(true)).text();
+
+    assert.ok(stream.includes(abstention));
+    assert.ok(!stream.includes('[S1]'));
+    assert.ok(!stream.includes('manual.pdf'));
+  });
+
+  it('distinguishes missing evidence from supported negative facts', () => {
+    const sources = [{id: 1, path: 'manual.md', startLine: 1, endLine: 2}];
+
+    assert.equal(citeAnswer('There is no information about the duration [S1].', sources), abstention);
+    assert.equal(citeAnswer('INSUFFICIENT_EVIDENCE [S1]', sources), abstention);
+    assert.match(citeAnswer('No hay acceso público [S1].', sources), /manual.md/);
+  });
+
+  it('checks the number and unit of a direct count against the cited source', () => {
+    const sources = [{id: 1, path: 'guide.md', text: 'Cada vector tiene 768 dimensiones. Up to 64 tools.'}];
+    const answer = 'Cada vector tiene 768 dimensiones [S1].';
+
+    assert.equal(citeAnswer(answer, sources, false, '¿Cuántos vectores contiene?'), abstention);
+    assert.match(citeAnswer(answer, sources, false, '¿Cuántas dimensiones tiene?'), /guide.md/);
+    assert.equal(citeAnswer('768 tools [S1]', sources, false, 'How many tools?'), abstention);
+    assert.match(citeAnswer('**64** tools [S1]', sources, false, 'How many tools?'), /guide.md/);
   });
 
   it('Given a hallucinated citation, when streaming, then withhold the unverified answer', async t => {

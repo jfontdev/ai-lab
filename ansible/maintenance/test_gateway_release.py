@@ -1,3 +1,5 @@
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +10,31 @@ from create_credentials import openssl
 
 
 class GatewayReleaseTests(unittest.TestCase):
+    def test_guides_require_the_published_v2_alias(self):
+        alias = deployment.GUIDES
+        target = f"{alias}_v2_{'a' * 64}_{'b' * 64}"
+
+        for name in (None, 'other', target.replace('_v2_', '_v1_'), target):
+            aliases = [{'alias_name': alias, 'collection_name': name}] if name else []
+            response = io.BytesIO(json.dumps({'result': {'aliases': aliases}}).encode())
+
+            with self.subTest(name=name), patch.object(deployment, 'urlopen', return_value=response):
+                if name == target:
+                    deployment.check_guides()
+                else:
+                    with self.assertRaises(RuntimeError):
+                        deployment.check_guides()
+
+    def test_guides_are_opt_in_on_both_passes(self):
+        owner = type('Owner', (), {'pw_name': 'demo', 'pw_dir': '/home/demo'})
+        for enabled in (False, True):
+            with patch.object(deployment.subprocess, 'run') as run:
+                deployment.playbook(Path('/release'), owner, '192.0.2.1', enabled)
+
+                self.assertEqual(run.call_count, 2)
+                for call in run.call_args_list:
+                    self.assertEqual('backend_rag_collection_alias=ai_lab_rag_guides' in call.args[0], enabled)
+
     def test_stage_rejects_different_ca(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
