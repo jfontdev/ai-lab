@@ -865,3 +865,7 @@ El propietario comprobó en OpenWebUI con `lab.rag-fast` los dos casos de acepta
 - Al preguntar por el total de vectores de la colección, el gateway devolvió el aviso bilingüe de información insuficiente sin citas. Esa cifra no figura en las guías.
 
 La indexación sigue siendo manual. El siguiente paso es 6.3, indexación automática con recuperación de la revisión anterior.
+
+### 2026-12-24 UTC · Dependencias de Ansible en CI
+
+En `feat/rag-library-6.2`, GitHub Actions falló al consultar versiones de `community.library_inventory_filtering_v1` en Galaxy. El workflow instala Ansible 9.2.0 y core 2.16.14 desde PyPI y resuelve las colecciones incluidas con `ansible-galaxy collection install --offline -r ansible/requirements.yml`. En un entorno virtual limpio se comprobó que las cuatro colecciones fijadas ya estaban instaladas y que los perfiles remoto, local y de ensayo pasaban `--syntax-check`.

@@ -18,6 +18,8 @@ pip install ansible
 ansible-galaxy collection install -r requirements.yml
 ```
 
+GitHub Actions usa Ansible 9.2.0 con core 2.16.14. El paquete Ansible incluye las versiones indicadas en `requirements.yml`, por lo que la CI ejecuta `ansible-galaxy collection install --offline -r ansible/requirements.yml` desde la raíz del repositorio.
+
 ## Choose One Execution Mode
 
 ### Option A: Remote mode (run from another machine)
