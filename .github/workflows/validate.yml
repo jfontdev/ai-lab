@@ -17,8 +17,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install openai==3.75.0 ansible-core==2.16.14
-      - run: ansible-galaxy collection install -r ansible/requirements.yml
+      # The Ansible distribution bundles the controller collections, including Docker's inventory dependency.
+      - run: python -m pip install openai==3.75.0 ansible==9.2.0 ansible-core==2.16.14
+      - run: ansible-galaxy collection install --offline -r ansible/requirements.yml
       - run: npm ci
       - run: npm run typecheck
       - run: OPENAI_TEST_PYTHON="$(command -v python)" npm test

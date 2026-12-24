@@ -47,6 +47,9 @@ export const completeChat = async (
     onText: async text => { answer += text; },
   });
 
-  await output.onText(citeAnswer(answer, retrieval.citations, result.done_reason === 'length'));
+  const question = chat.messages.findLast(message => message.role === 'user')?.content;
+  const verified = citeAnswer(answer, retrieval.citations, result.done_reason === 'length', question);
+
+  await output.onText(verified);
   return result;
 };

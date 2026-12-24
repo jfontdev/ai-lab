@@ -840,3 +840,32 @@ Validación con Node 26.15.1 mediante `npm run typecheck`, `npm test` (98/98) y 
 **Cierre de 6.1.2 en producción.** El propietario confirmó que OpenWebUI funciona tras el despliegue. Se verificó con `systemctl show ai-backend -p ActiveState -p BindReadOnlyPaths` que el servicio está activo y usa el checkout independiente `~/ai-lab-experiments/releases/6.1.2-4e25b61`. La imagen del contenedor en ejecución coincide con el digest de OpenWebUI 0.14.3 fijado en Ansible. Las métricas de la llamada a la herramienta corresponden al ensayo local. Conservar `5.9-54c67e9` para recuperación.
 
 Siguiente paso acordado en el [roadmap](ROADMAP.md) · 6.2, biblioteca RAG inicial.
+
+### 2026-12-23 UTC · 6.2 · Biblioteca inicial preparada
+
+Rama `feat/rag-library-6.2` desde main `2985af2`. El propietario autorizó compartir tres guías sin datos privados y solicitó preparar el release. El backend activo sigue en 6.1.2. Se publicó únicamente [docs/library](library) en Qdrant local como `ai_lab_rag_guides`, revisión v2 `5ac64376508123e11cc2272c0fdc296cbaf9da6ab112802f9a5660f3e4cc672e`. La CLI usó un gateway temporal en loopback. La revisión coincide con la ensayada. Qdrant confirmó estado green, tres puntos de 768 dimensiones y distancia coseno. Ollama quedó sin residentes.
+
+- GEEKOM, RAM general 7,4 GiB y VRAM 24 GiB. Ollama 0.20.5, EmbeddingGemma 300M y E2B a 65 536 tokens. Qdrant temporal en 16333. Con `RAG_TEST_QDRANT_URL=http://127.0.0.1:16333 node benchmarks/ragEvaluate.mjs /tmp/rag62.json`, umbral 0,35, semilla 42, temperatura 0 y salida 192, se obtuvo Recall@5 de 12/12, cuatro respuestas revisadas con citas correctas y cuatro abstenciones, incluido el caso 7. [Resultados sintéticos](../benchmarks/baselines/2026-12-23-rag/guides-regression.json). Tras añadir la comprobación de cantidades se verificó que el filtro final conserva las ocho respuestas.
+- Ensayo con OpenWebUI 0.14.3 aislado, sesión de prueba y peticiones autenticadas a `/api/chat/completions`, modelo `lab.rag-fast`, texto sin herramientas. Una primera ejecución se interrumpió por incremento de swap superior a 256 MiB. Tras liberar el modelo y estabilizar los recursos se detectaron dos problemas. Al omitir think se agotaban los 192 tokens. Además E2B confundía el número de vectores con su dimensión. Se desactivó el razonamiento en RAG y se añadió una comprobación literal de cantidades y unidades en las fuentes. La prueba final devolvió HTTP 200 para las tres consultas, 64 herramientas con cita de herramientas.md, abstención sin citas sobre el total de vectores y 768 dimensiones con cita de biblioteca.md. Se retiraron los contenedores de prueba.
+- Validación con Node 26.15.1, `npm run typecheck`, `npm test` (101/101), `python3 -m unittest discover -s ansible/maintenance` (23/23) y sintaxis Ansible local y remota. Pendiente aplicar el release con `--rag-guides`, comprobar ambas convergencias y repetir la [prueba en el navegador](rag-chat.md#comprobación-en-openwebui). Conservar la unidad y el release 6.1.2 para recuperación.
+
+### 2026-12-23 UTC · 6.2.1 · Compatibilidad de RAG con OpenWebUI
+
+En `feat/rag-library-6.2`, systemd confirmó el release activo `6.2-91cc10a`. El navegador mostró el rechazo de RAG para una consulta de texto y el gateway registró HTTP 422. La prueba anterior omitía las definiciones automáticas. No se inspeccionó la petición privada. El parche excluye las herramientas ofrecidas de la generación documental y mantiene el rechazo de llamadas y resultados en el historial.
+
+`npm run typecheck` y `npm test` (103/103). Prueba local SSE con las 26 definiciones de la sesión sintética de OpenWebUI 0.14.3, `rag-fast`, biblioteca publicada, temperatura 0, semilla 42 y máximo 192 tokens. La pregunta sobre el límite de herramientas devolvió HTTP 200, 64 herramientas, referencia a herramientas.md y cierre [DONE] en 6,65 s. Sin modelos residentes al finalizar. No requiere reindexación. Mantener 6.2-91cc10a para recuperación.
+
+### 2026-12-23 UTC · Cierre de la fase 6.2
+
+Rama `feat/rag-library-6.2`. A las 21:15 UTC, `systemctl show ai-backend -p ActiveState -p BindReadOnlyPaths` confirmó el servicio activo desde `6.2.1-fddd267`. La consulta local a `/collections/ai_lab_rag_guides` devolvió estado `green` y tres puntos.
+
+El propietario comprobó en OpenWebUI con `lab.rag-fast` los dos casos de aceptación de la [biblioteca inicial](rag-chat.md#comprobación-en-openwebui).
+
+- El límite de 64 herramientas por petición de chat normal apareció con la referencia [S1] a `herramientas.md`, sección «Herramientas de OpenWebUI», líneas 1–5.
+- Al preguntar por el total de vectores de la colección, el gateway devolvió el aviso bilingüe de información insuficiente sin citas. Esa cifra no figura en las guías.
+
+La indexación sigue siendo manual. El siguiente paso es 6.3, indexación automática con recuperación de la revisión anterior.
+
+### 2026-12-24 UTC · Dependencias de Ansible en CI
+
+En `feat/rag-library-6.2`, GitHub Actions falló al consultar versiones de `community.library_inventory_filtering_v1` en Galaxy. El workflow instala Ansible 9.2.0 y core 2.16.14 desde PyPI y resuelve las colecciones incluidas con `ansible-galaxy collection install --offline -r ansible/requirements.yml`. En un entorno virtual limpio se comprobó que las cuatro colecciones fijadas ya estaban instaladas y que los perfiles remoto, local y de ensayo pasaban `--syntax-check`.

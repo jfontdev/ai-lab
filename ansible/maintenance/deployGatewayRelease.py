@@ -21,6 +21,7 @@ import ssl
 from gatewayRelease import previous_entrypoint
 from backup import OPENWEBUI_VOLUME, BACKUP_ROOT, data_source, docker_inspect, run
 
+GUIDES = 'ai_lab_rag_guides'
 TLS = Path('/etc/ai-lab/tls')
 UNIT = Path('/etc/systemd/system/ai-backend.service')
 TOKEN = Path('/etc/ai-lab/credentials/backend-api-key')
@@ -89,7 +90,17 @@ def stage_leaf(source, stage, ip):
         raise RuntimeError('Renewed key and certificate do not match')
 
 
-def verify_api(ip):
+def check_guides():
+    """Require a published v2 library before interrupting services."""
+    with urlopen('http://127.0.0.1:6333/aliases', timeout=5) as response:
+        aliases = json.load(response)['result']['aliases']
+
+    targets = [item['collection_name'] for item in aliases if item['alias_name'] == GUIDES]
+    if len(targets) != 1 or not re.fullmatch(GUIDES + r'_v2_[a-f0-9]{64}_[a-f0-9]{64}', targets[0]):
+        raise RuntimeError('Publish the v2 AI Lab guides before enabling RAG')
+
+
+def verify_api(ip, guides=False):
     base = f'https://{ip}:3000'
     context = ssl.create_default_context(cafile=str(TLS / 'ca.crt'))
     with urlopen(base + '/health', context=context, timeout=5) as response:
@@ -103,7 +114,10 @@ def verify_api(ip):
             raise
     authenticated = Request(base + '/v1/models', headers={'Authorization': 'Bearer ' + TOKEN.read_text().strip()})
     with urlopen(authenticated, context=context, timeout=10) as response:
-        if not any(model['id'] == 'gemma4:e2b' for model in json.load(response)['data']):
+        models = {model['id'] for model in json.load(response)['data']}
+        if guides and 'rag-fast' not in models:
+            raise RuntimeError('RAG profile missing after activation')
+        if 'gemma4:e2b' not in models:
             raise RuntimeError('Validated E2B model is missing from inventory')
     print('HTTPS, Bearer authentication and model inventory verified.', flush=True)
 
@@ -175,12 +189,15 @@ def rollback_unit(old_unit, ip):
     print('Previous backend unit restored using the current LAN address and renewed leaf.', flush=True)
 
 
-def playbook(release, owner, ip):
+def playbook(release, owner, ip, guides=False):
     env = dict(os.environ, ANSIBLE_CONFIG=str(release / 'ansible/ansible.local.cfg'), ANSIBLE_BECOME_ASK_PASS='False')
     command = ['ansible-playbook', '-i', 'inventory.local.yml', 'playbook.yml', '--tags', 'network,backend',
                '-e', f'ansible_user={owner.pw_name}', '-e', f'app_user={owner.pw_name}', '-e', f'app_home={owner.pw_dir}',
                '-e', f'app_dir={release}', '-e', f'backend_bind_host={ip}', '-e', 'backend_manage_repo=false',
                '-e', 'backend_openwebui_gateway_trust=true']
+    if guides:
+        command.extend(['-e', f'backend_rag_collection_alias={GUIDES}'])
+
     for attempt in (1, 2):
         print(f'Ansible convergence {attempt}/2', flush=True)
         subprocess.run(command, cwd=release / 'ansible', env=env, check=True)
@@ -201,12 +218,13 @@ def main():
     parser.add_argument('--leaf-bundle', type=Path)
     parser.add_argument('--label')
     parser.add_argument('--confirm-window', action='store_true')
+    parser.add_argument('--rag-guides', action='store_true', help='Enable the published AI Lab guides')
     parser.add_argument('--verify-only', action='store_true')
     args = parser.parse_args()
     if os.geteuid() != 0 or not args.confirm_window or not os.environ.get('SUDO_USER'):
         parser.error('Run with sudo from the authorized maintenance session')
     if args.verify_only:
-        if current_ip() != args.ip or args.commit or args.leaf_bundle or args.label:
+        if current_ip() != args.ip or args.commit or args.leaf_bundle or args.label or args.rag_guides:
             parser.error('Verification requires only the current --ip and --confirm-window')
         verify_api(args.ip)
         verify_gpu(args.ip)
@@ -220,6 +238,8 @@ def main():
     release = Path(__file__).resolve().parents[2]
     owner = pwd.getpwnam(os.environ['SUDO_USER'])
     old_unit = check_runtime(args, release)
+    if args.rag_guides:
+        check_guides()
 
     with tempfile.TemporaryDirectory(prefix='gateway-leaf-', dir=TLS) as path:
         stage = Path(path)
@@ -247,8 +267,8 @@ def main():
             raise
 
         try:
-            playbook(release, owner, args.ip)
-            verify_api(args.ip)
+            playbook(release, owner, args.ip, args.rag_guides)
+            verify_api(args.ip, args.rag_guides)
         except Exception:
             rollback_unit(old_unit, args.ip)
             raise

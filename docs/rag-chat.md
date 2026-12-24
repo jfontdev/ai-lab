@@ -2,6 +2,27 @@
 
 El gateway publica `rag` (perfil auto), `rag-auto`, `rag-fast`, `rag-balanced` y `rag-quality` cuando se configura una biblioteca y los modelos asociados están disponibles. El endpoint es `POST /v1/chat/completions`, con el mismo contrato OpenAI y autenticación.
 
+## Biblioteca inicial de AI Lab (6.2)
+
+El alias `ai_lab_rag_guides` comparte tres guías con todos los usuarios del gateway. Solo se autorizó el contenido revisado de [docs/library](library) sobre perfiles, herramientas y biblioteca. Antes de volver a publicar, revisar cualquier cambio. No incluir el resto de `docs`, conversaciones ni archivos personales.
+
+Para reproducir la publicación desde un checkout revisado, configurar el gateway y las credenciales según la [CLI de indexación](rag-index.md#cli-local). Con Node 26 y el proyecto compilado, ejecutar desde la raíz:
+
+```bash
+export RAG_ALLOWED_ROOTS="$(node -p 'JSON.stringify([process.cwd()+"/docs/library"])')"
+npm run index:documents -- --root "$PWD/docs/library" --alias ai_lab_rag_guides
+```
+
+La primera revisión contiene tres documentos y tres fragmentos. La CLI verifica los puntos antes de mover el alias. El despliegue con `deployGatewayRelease.py --rag-guides` comprueba el nombre v2 antes de la ventana, pasa el alias a Ansible y exige que aparezca `rag-fast` en el inventario autenticado. Mantener la opción en despliegues posteriores para conservar la biblioteca activa. La copia de seguridad interrumpe temporalmente OpenWebUI y Qdrant y el despliegue reinicia el backend. Si falla la activación, se restaura la unidad anterior. Para desactivar la biblioteca, desplegar sin la opción y conservar la colección.
+
+### Comprobación en OpenWebUI
+
+1. Actualizar los modelos y elegir `lab.rag-fast`. En 6.2.0, desactivar **Builtin Tools** para ese perfil en Administración → Ajustes → Modelos. Desde 6.2.1 este paso es opcional. Abrir un chat nuevo si el historial contiene llamadas anteriores.
+2. En un chat nuevo preguntar «¿Cuántas herramientas admite el gateway por petición de chat normal?». Comprobar la respuesta de 64 y la referencia a `herramientas.md`.
+3. En otro chat preguntar «¿Cuántos vectores contiene la colección de Qdrant?». Las guías no indican ese total. Debe aparecer el aviso de información insuficiente sin referencias. Las 768 dimensiones de cada vector son un dato distinto.
+
+Si un chat normal mantiene un modelo residente, esperar a que `ollama ps` quede vacío antes de reintentar la consulta documental.
+
 ## Configuración
 
 Publicar primero una biblioteca autorizada mediante la CLI de [indexación](rag-index.md). Configurar el gateway con:
@@ -29,10 +50,14 @@ Ejemplo de petición:
 ## Flujo y garantías
 
 - Una reserva de la cola abarca el proceso completo. Se embebe la última pregunta con las anteriores que quepan en el contexto de embeddings. El modelo se descarga y se verifica su liberación antes de recuperar fuentes.
-- Se fija el destino concreto del alias, comprobando namespace y [huella del espacio vectorial](rag-index.md). Se recuperan hasta cinco fragmentos por similitud coseno, se validan sus hashes, revisión y metadatos, y se ajustan al presupuesto empleado por el router. La generación se ejecuta con el perfil seleccionado y `keep_alive=0`.
+- Se fija el destino concreto del alias, comprobando namespace y [huella del espacio vectorial](rag-index.md). Se recuperan hasta cinco fragmentos por similitud coseno, se validan sus hashes, revisión y metadatos, y se ajustan al presupuesto empleado por el router. El perfil seleccionado genera la respuesta con `keep_alive=0` y `think=false` para reservar la salida a la respuesta visible.
 - Las referencias `[S1]` se resuelven a rutas relativas, página, sección y rango de líneas reales. El gateway añade una lista de fuentes a la respuesta visible. El modelo debe citar las afirmaciones y abstenerse si carece de evidencia. Las respuestas sin referencias, truncadas o con identificadores desconocidos se sustituyen por un mensaje de abstención. Si no hay fragmentos útiles se omite la generación.
 - Tanto JSON como SSE publican la respuesta RAG después de validar todas las referencias. El protocolo SSE conserva la cabecera de rol, el contenido validado y `[DONE]`. El contenido se entrega en un bloque para impedir que el cliente reciba referencias inventadas antes de verificarlas.
-- Se admiten conversaciones de texto. Visión, herramientas, razonamiento explícito y formatos estructurados se rechazan para los alias RAG. El sistema instruye al modelo para interpretar los fragmentos como datos. La comprobación de identificadores y hashes garantiza la procedencia de las citas; la relevancia semántica y la resistencia a instrucciones maliciosas dependen también del modelo generativo.
+- Se admiten conversaciones de texto. Las definiciones de herramientas que OpenWebUI adjunta automáticamente pasan la validación común y cuentan para el límite de bytes. El gateway las retira antes de generar la respuesta documental. Las llamadas, sus resultados, las imágenes, el razonamiento explícito y los formatos estructurados siguen excluidos de RAG. El sistema instruye al modelo para interpretar los fragmentos como datos. La comprobación de identificadores y hashes garantiza la procedencia de las citas; la relevancia semántica y la resistencia a instrucciones maliciosas dependen también del modelo generativo.
+
+### Límites de la abstención
+
+Se descartan referencias inválidas, respuestas truncadas y ciertas fórmulas de falta de información en español e inglés, incluso cuando incluyen citas. En preguntas que empiezan por «cuántos», «cuántas» o «how many», el gateway busca la misma cifra seguida de la primera palabra de la cantidad solicitada en la respuesta y en los pasajes citados. Es una comprobación conservadora. Puede descartar cantidades escritas con letras, traducidas o expresadas en otro orden. No verifica el significado de todas las afirmaciones.
 
 ## Evaluación
 
